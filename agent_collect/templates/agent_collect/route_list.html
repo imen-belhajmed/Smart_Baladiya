@@ -19,9 +19,11 @@
                 🚛 + Nouveau véhicule
             </a>
         {% endif %}
-        <a href="{% url 'collecte:route_create' %}" class="btn btn-bleu">
-            ➕ Planifier une tournée
-        </a>
+        {% if is_staff %}
+            <a href="{% url 'collecte:route_create' %}" class="btn btn-bleu">
+                ➕ Planifier une tournée
+            </a>
+        {% endif %}
     </div>
 </div>
 
@@ -112,11 +114,13 @@
                     </td>
                     <td style="text-align: right;">
                         <a href="{% url 'collecte:route_detail' route.pk %}" class="btn btn-petit">Consulter</a>
-                        {% if route.status != 'completed' and route.status != 'cancelled' %}
-                            <a href="{% url 'collecte:route_update' route.pk %}" class="btn btn-petit">Modifier</a>
-                        {% endif %}
-                        {% if route.status == 'planned' or route.status == 'cancelled' %}
-                            <a href="{% url 'collecte:route_delete' route.pk %}" class="btn btn-petit btn-rouge">Supprimer</a>
+                        {% if is_staff or route.pk in manageable_route_ids %}
+                            {% if route.status != 'completed' and route.status != 'cancelled' %}
+                                <a href="{% url 'collecte:route_update' route.pk %}" class="btn btn-petit">Modifier</a>
+                            {% endif %}
+                            {% if route.status == 'planned' or route.status == 'cancelled' %}
+                                <a href="{% url 'collecte:route_delete' route.pk %}" class="btn btn-petit btn-rouge">Supprimer</a>
+                            {% endif %}
                         {% endif %}
                     </td>
                 </tr>

@@ -1,5 +1,6 @@
 from django.contrib import messages
 from django.contrib.auth.mixins import LoginRequiredMixin, UserPassesTestMixin
+from django.core.exceptions import PermissionDenied
 from django.db import transaction
 from django.db.models import Q
 from django.shortcuts import get_object_or_404, redirect
@@ -51,14 +52,43 @@ def get_collection_agent(user) -> CollectionAgent | None:
     return getattr(user, "agent_profile", None)
 
 
+def can_manage_route(user, route: CollectionRoute) -> bool:
+    if not user.is_authenticated:
+        return False
+    if is_municipal_staff(user):
+        return True
+    agent = get_collection_agent(user)
+    return bool(
+        agent
+        and route.team_id
+        and route.team.members.filter(pk=agent.pk).exists()
+    )
+
+
 class CollecteAccessMixin:
     """Accès ouvert pour la phase de développement (pas de redirection login)."""
     pass
 
 
-class StaffOnlyMixin:
-    """Accès ouvert pour la phase de développement (pas de redirection login)."""
-    pass
+class StaffOnlyMixin(LoginRequiredMixin, UserPassesTestMixin):
+    """Réserve les opérations de gestion au personnel municipal."""
+
+    raise_exception = True
+
+    def test_func(self):
+        return (
+            self.request.user.is_authenticated
+            and is_municipal_staff(self.request.user)
+        )
+
+
+class RouteManagerMixin(LoginRequiredMixin, UserPassesTestMixin):
+    """Réserve la gestion d'une tournée au personnel et à son équipe affectée."""
+
+    raise_exception = True
+
+    def test_func(self):
+        return can_manage_route(self.request.user, self.get_object())
 
 
 # ===========================================================================
@@ -104,12 +134,8 @@ class TeamUpdateView(StaffOnlyMixin, UpdateView):
 # 2. Gestion des tournées de collecte (CRUD Tournées & RouteStops)
 # ===========================================================================
 
-class RouteListView(CollecteAccessMixin, ListView):
-    """
-    Planning des tournées de collecte.
-    Les agents de collecte ne voient que les tournées de leurs équipes.
-    Le personnel municipal voit l'ensemble des tournées.
-    """
+class RouteListView(LoginRequiredMixin, CollecteAccessMixin, ListView):
+    """Planning des tournées, accessible à tous les utilisateurs connectés."""
 
     model = CollectionRoute
     template_name = "agent_collect/route_list.html"
@@ -120,14 +146,6 @@ class RouteListView(CollecteAccessMixin, ListView):
             CollectionRoute.objects.select_related("zone", "team", "vehicle")
             .prefetch_related("stops__container")
         )
-
-        user = self.request.user
-        if not is_municipal_staff(user):
-            agent = get_collection_agent(user)
-            if agent:
-                qs = qs.filter(team__members=agent)
-            else:
-                qs = qs.none()
 
         form = RouteFilterForm(self.request.GET)
         if form.is_valid():
@@ -144,10 +162,19 @@ class RouteListView(CollecteAccessMixin, ListView):
         context = super().get_context_data(**kwargs)
         context["filter_form"] = RouteFilterForm(self.request.GET)
         context["is_staff"] = is_municipal_staff(self.request.user)
+        agent = get_collection_agent(self.request.user)
+        context["manageable_route_ids"] = (
+            set(
+                CollectionRoute.objects.filter(team__members=agent)
+                .values_list("pk", flat=True)
+            )
+            if agent
+            else set()
+        )
         return context
 
 
-class RouteDetailView(CollecteAccessMixin, DetailView):
+class RouteDetailView(LoginRequiredMixin, CollecteAccessMixin, DetailView):
     """Consultation détaillée d'une tournée et de la liste ordonnée de ses arrêts."""
 
     model = CollectionRoute
@@ -155,21 +182,13 @@ class RouteDetailView(CollecteAccessMixin, DetailView):
     context_object_name = "route"
 
     def get_queryset(self):
-        qs = (
+        return (
             CollectionRoute.objects.select_related("zone", "team", "vehicle")
             .prefetch_related(
                 "stops__container__collection_point",
                 "stops__container__waste_type",
             )
         )
-        user = self.request.user
-        if not is_municipal_staff(user):
-            agent = get_collection_agent(user)
-            if agent:
-                qs = qs.filter(team__members=agent)
-            else:
-                qs = qs.none()
-        return qs
 
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
@@ -178,18 +197,23 @@ class RouteDetailView(CollecteAccessMixin, DetailView):
             "container__collection_point", "container__waste_type"
         ).order_by("order")
         context["is_staff"] = is_municipal_staff(self.request.user)
-        context["can_edit"] = route.status not in [
+        can_manage = can_manage_route(self.request.user, route)
+        context["can_edit"] = can_manage and route.status not in [
             CollectionRoute.Status.COMPLETED,
             CollectionRoute.Status.CANCELLED,
         ]
-        context["can_delete"] = route.status in [
+        context["can_delete"] = can_manage and route.status in [
             CollectionRoute.Status.PLANNED,
+            CollectionRoute.Status.CANCELLED,
+        ]
+        context["can_collect"] = can_manage and route.status not in [
+            CollectionRoute.Status.COMPLETED,
             CollectionRoute.Status.CANCELLED,
         ]
         return context
 
 
-class RouteCreateView(CollecteAccessMixin, CreateView):
+class RouteCreateView(StaffOnlyMixin, CreateView):
     """Enregistrement d'une nouvelle tournée de collecte avec ses arrêts initiaux."""
 
     model = CollectionRoute
@@ -222,7 +246,7 @@ class RouteCreateView(CollecteAccessMixin, CreateView):
             return self.render_to_response(self.get_context_data(form=form))
 
 
-class RouteUpdateView(CollecteAccessMixin, UpdateView):
+class RouteUpdateView(RouteManagerMixin, UpdateView):
     """Modification d'une tournée et réaffectation de son équipe, véhicule ou arrêts."""
 
     model = CollectionRoute
@@ -266,7 +290,7 @@ class RouteUpdateView(CollecteAccessMixin, UpdateView):
             return self.render_to_response(self.get_context_data(form=form))
 
 
-class RouteDeleteView(CollecteAccessMixin, DeleteView):
+class RouteDeleteView(RouteManagerMixin, DeleteView):
     """Suppression d'une tournée obsolète (autorisée uniquement pour 'planned' ou 'cancelled')."""
 
     model = CollectionRoute
@@ -343,7 +367,7 @@ class ContainerListView(CollecteAccessMixin, ListView):
 # 4. Exécution de collecte
 # ===========================================================================
 
-class MarkStopCollectedView(CollecteAccessMixin, View):
+class MarkStopCollectedView(LoginRequiredMixin, CollecteAccessMixin, View):
     """Valide la collecte d'un arrêt, consigne le poids et réinitialise le conteneur."""
 
     def post(self, request, pk, *args, **kwargs):
@@ -351,6 +375,11 @@ class MarkStopCollectedView(CollecteAccessMixin, View):
             RouteStop.objects.select_related("route", "container"),
             pk=pk,
         )
+        if not can_manage_route(request.user, stop.route) or stop.route.status in (
+            CollectionRoute.Status.COMPLETED,
+            CollectionRoute.Status.CANCELLED,
+        ):
+            raise PermissionDenied
 
         collected_kg_raw = request.POST.get("collected_kg", "").strip()
         collected_kg = None
