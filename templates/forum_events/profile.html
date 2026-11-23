@@ -1,6 +1,6 @@
 {% extends "forum_events/base.html" %}
 {% load forum_formatting %}
-{% block title %}{% if profile.is_superuser %}Admin{% else %}{{ profile.username }}{% endif %}{% endblock %}
+{% block title %}{% if profile.is_superuser %}Admin{% else %}{{ profile.username }}{% endif %}{% if profile_section == "threads" %} · Threads{% elif profile_section == "comments" %} · Comments{% endif %}{% endblock %}
 {% block content %}
   <h1>{% if profile.is_superuser %}Admin{% else %}{{ profile.username }}{% endif %}</h1>
   <p>Member since {{ profile.date_joined|date:"M j, Y" }}</p>
@@ -15,27 +15,41 @@
       <p><a class="button danger" href="{% url 'accounts:delete-account' %}">Delete account</a></p>
     {% endif %}
   {% endif %}
-  <p>{{ profile_threads.count }} thread{{ profile_threads.count|pluralize }} · {{ profile_comments.count }} comment{{ profile_comments.count|pluralize }}</p>
+  {% if profile_section %}
+    <p><a href="{% url 'forum:profile' profile.username %}">Back to profile</a></p>
+  {% endif %}
+  <nav class="profile-activity-actions" aria-label="Member activity">
+    <a class="profile-activity-button{% if profile_section == 'threads' %} is-active{% endif %}" href="{% url 'forum:profile-threads' profile.username %}" aria-label="View threads ({{ profile_thread_count }})" title="Threads"{% if profile_section == "threads" %} aria-current="page"{% endif %}>
+      <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M6 3h8l4 4v14H6z"/><path d="M14 3v5h5M9 12h6M9 16h6"/></svg>
+      <span class="profile-activity-count" aria-hidden="true">{{ profile_thread_count }}</span>
+    </a>
+    <a class="profile-activity-button{% if profile_section == 'comments' %} is-active{% endif %}" href="{% url 'forum:profile-comments' profile.username %}" aria-label="View comments ({{ profile_comment_count }})" title="Comments"{% if profile_section == "comments" %} aria-current="page"{% endif %}>
+      <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 5h16v12H9l-5 4V5Z"/><path d="M8 10h8M8 14h5"/></svg>
+      <span class="profile-activity-count" aria-hidden="true">{{ profile_comment_count }}</span>
+    </a>
+  </nav>
 
-  <section>
-    <h2>Threads</h2>
-    {% for thread in profile_threads %}
-      {% include "forum_events/_thread_card.html" %}
-    {% empty %}
-      <p>This member has not created any threads.</p>
-    {% endfor %}
-  </section>
-
-  <section>
-    <h2>Comments</h2>
-    {% for comment in profile_comments %}
-      <article class="card">
-        <p>On <a href="{% url 'forum:thread-detail' comment.thread.pk %}">{{ comment.thread.title }}</a></p>
-        <div class="thread-content">{{ comment.content|forum_markdown }}</div>
-        <div class="meta">{{ comment.created_at|date:"M j, Y, P" }}</div>
-      </article>
-    {% empty %}
-      <p>This member has not commented yet.</p>
-    {% endfor %}
-  </section>
+  {% if profile_section == "threads" %}
+    <section id="member-threads" aria-labelledby="member-threads-heading">
+      <h2 id="member-threads-heading">Threads by {% if profile.is_superuser %}Admin{% else %}{{ profile.username }}{% endif %}</h2>
+      {% for thread in profile_threads %}
+        {% include "forum_events/_thread_card.html" %}
+      {% empty %}
+        <p>This member has not created any threads.</p>
+      {% endfor %}
+    </section>
+  {% elif profile_section == "comments" %}
+    <section id="member-comments" aria-labelledby="member-comments-heading">
+      <h2 id="member-comments-heading">Comments by {% if profile.is_superuser %}Admin{% else %}{{ profile.username }}{% endif %}</h2>
+      {% for comment in profile_comments %}
+        <article class="card">
+          <p>On <a href="{% url 'forum:thread-detail' comment.thread.pk %}">{{ comment.thread.title }}</a></p>
+          <div class="thread-content">{{ comment.content|forum_markdown }}</div>
+          <div class="meta">{{ comment.created_at|date:"M j, Y, P" }}</div>
+        </article>
+      {% empty %}
+        <p>This member has not commented yet.</p>
+      {% endfor %}
+    </section>
+  {% endif %}
 {% endblock %}

@@ -99,6 +99,7 @@ class SignUpView(CreateView):
 
 class ProfileView(TemplateView):
     template_name = "forum_events/profile.html"
+    activity_page = None
 
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
@@ -109,13 +110,26 @@ class ProfileView(TemplateView):
         context["member_profile"], _ = MemberProfile.objects.get_or_create(
             user=profile
         )
-        context["profile_threads"] = Thread.objects.filter(
+        profile_threads = Thread.objects.filter(
             author=profile
         ).select_related("category", "author").prefetch_related("comments")
-        context["profile_comments"] = (
+        profile_comments = (
             Comment.objects.filter(author=profile)
             .select_related("thread", "thread__category")
             .order_by("-created_at")
+        )
+        context["profile_section"] = self.activity_page
+        context["profile_thread_count"] = profile_threads.count()
+        context["profile_comment_count"] = profile_comments.count()
+        context["profile_threads"] = (
+            profile_threads
+            if self.activity_page == "threads"
+            else Thread.objects.none()
+        )
+        context["profile_comments"] = (
+            profile_comments
+            if self.activity_page == "comments"
+            else Comment.objects.none()
         )
         return context
 

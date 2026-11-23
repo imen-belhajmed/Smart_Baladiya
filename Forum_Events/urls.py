@@ -34,6 +34,16 @@ urlpatterns = [
         views.ProfileUpdateView.as_view(),
         name="profile-edit",
     ),
+    path(
+        "members/<str:username>/threads/",
+        views.ProfileView.as_view(activity_page="threads"),
+        name="profile-threads",
+    ),
+    path(
+        "members/<str:username>/comments/",
+        views.ProfileView.as_view(activity_page="comments"),
+        name="profile-comments",
+    ),
     path("members/<str:username>/", views.ProfileView.as_view(), name="profile"),
     path("threads/create/", views.ThreadCreateView.as_view(), name="thread-create"),
     path("threads/<int:pk>/", views.ThreadDetailView.as_view(), name="thread-detail"),

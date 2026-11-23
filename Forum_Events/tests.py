@@ -716,8 +716,34 @@ class AuthenticationTests(TestCase):
 
         self.assertEqual(response.status_code, 200)
         self.assertContains(response, "profile-member")
-        self.assertContains(response, "Member thread")
-        self.assertContains(response, "A profile comment.")
+        self.assertContains(
+            response,
+            f'href="{reverse("forum:profile-threads", args=[member.username])}"',
+        )
+        self.assertContains(
+            response,
+            f'href="{reverse("forum:profile-comments", args=[member.username])}"',
+        )
+        self.assertNotContains(response, "Member thread")
+        self.assertNotContains(response, "A profile comment.")
+
+        threads_response = self.client.get(
+            reverse("forum:profile-threads", args=[member.username])
+        )
+        self.assertContains(threads_response, "Member thread")
+        self.assertContains(threads_response, 'id="member-threads"')
+        self.assertNotContains(threads_response, "A profile comment.")
+
+        comments_response = self.client.get(
+            reverse("forum:profile-comments", args=[member.username])
+        )
+        self.assertContains(comments_response, "A profile comment.")
+        self.assertContains(comments_response, 'id="member-comments"')
+        self.assertContains(
+            comments_response,
+            f'href="{reverse("forum:thread-detail", args=[thread.pk])}"',
+        )
+        self.assertNotContains(comments_response, "A profile activity test.")
 
     def test_only_superusers_can_access_django_admin(self):
         staff_user = get_user_model().objects.create_user(
