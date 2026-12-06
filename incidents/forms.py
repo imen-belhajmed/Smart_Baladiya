@@ -12,8 +12,9 @@ class IncidentForm(forms.ModelForm):
         fields = ["titre", "categorie", "description", "latitude", "longitude", "photo"]
         widgets = {
             "description": forms.Textarea(attrs={"rows": 4}),
-            "latitude": forms.NumberInput(attrs={"step": "any", "placeholder": "ex : 36.806389"}),
-            "longitude": forms.NumberInput(attrs={"step": "any", "placeholder": "ex : 10.181667"}),
+            # La position se choisit sur la carte : champs cachés
+            "latitude": forms.HiddenInput(),
+            "longitude": forms.HiddenInput(),
         }
 
     def clean_latitude(self):
@@ -39,7 +40,12 @@ class IncidentForm(forms.ModelForm):
 
 
 class IncidentUpdateForm(IncidentForm):
-    """Formulaire de l'agent : mêmes champs + le statut."""
+    """Formulaire de l'agent : mêmes champs + le statut, avec la position visible."""
 
     class Meta(IncidentForm.Meta):
         fields = IncidentForm.Meta.fields + ["statut"]
+        widgets = {
+            "description": forms.Textarea(attrs={"rows": 4}),
+            "latitude": forms.NumberInput(attrs={"step": "any"}),
+            "longitude": forms.NumberInput(attrs={"step": "any"}),
+        }

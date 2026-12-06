@@ -18,6 +18,7 @@ CATEGORIES_IA = {
     "poubelle_pleine": "Déchets",
     "ampoule_grillee": "Éclairage public",
     "fuite_eau": "Fuite d'eau",
+    "autre": "Autre",
 }
 CLES_VALIDES = set(CATEGORIES_IA) | {"autre", "hors_sujet"}
 
