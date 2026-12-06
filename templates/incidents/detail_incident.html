@@ -18,6 +18,21 @@
         <img src="{{ incident.photo.url }}" alt="Photo de l'incident" class="incident-photo">
     {% endif %}
 
+    {% if user.is_staff and incident.photo_pertinente is not None %}
+        <div class="analyse-ia">
+            <strong>Analyse IA de la photo</strong>
+            {% if incident.photo_pertinente == False %}
+                <p>⚠ Photo possiblement hors sujet.</p>
+            {% else %}
+                <p>Catégorie suggérée : {{ incident.categorie_ia|default:"autre" }} ({{ incident.confiance_ia }} %)</p>
+            {% endif %}
+            {% if incident.explication_ia %}<p>{{ incident.explication_ia }}</p>{% endif %}
+            {% if incident.categorie_divergente %}
+                <p>⚠ Différent de la catégorie choisie par le citoyen ({{ incident.categorie }}). L'agent peut la corriger avec « Modifier ».</p>
+            {% endif %}
+        </div>
+    {% endif %}
+
     {{ incident.description|linebreaks }}
 
     <ul class="incident-meta">

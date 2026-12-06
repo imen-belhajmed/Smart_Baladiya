@@ -38,6 +38,19 @@ class Incident(models.Model):
     )
     est_archive = models.BooleanField(default=False)
 
+    # Résultat de l'analyse IA de la photo (rempli par le serveur, jamais par le citoyen)
+    categorie_ia = models.ForeignKey(
+        CategorieIncident, null=True, blank=True,
+        on_delete=models.SET_NULL, related_name="+",
+    )
+    confiance_ia = models.PositiveSmallIntegerField(null=True, blank=True)
+    photo_pertinente = models.BooleanField(null=True, blank=True)  # None = non analysée
+    explication_ia = models.CharField(max_length=200, blank=True)
+
+    @property
+    def categorie_divergente(self):
+        return bool(self.categorie_ia_id and self.categorie_ia_id != self.categorie_id)
+
     class Meta:
         ordering = ["-date_signalement"]
 

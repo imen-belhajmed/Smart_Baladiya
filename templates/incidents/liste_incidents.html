@@ -11,6 +11,13 @@
         <a href="{% url 'incidents:ajouter' %}" class="btn">+ Signaler un incident</a>
     </div>
 
+    {% if user.is_staff and nb_a_verifier %}
+        <p class="alerte-ia">
+            ⚠ {{ nb_a_verifier }} incident{{ nb_a_verifier|pluralize }} à vérifier
+            {% if not a_verifier %}— <a href="?a_verifier=1">les afficher</a>{% endif %}
+        </p>
+    {% endif %}
+
     <form method="get" class="incidents-filtres">
         <select name="statut">
             <option value="">Tous les statuts</option>
@@ -25,6 +32,13 @@
                 <option value="{{ c.pk }}" {% if c.pk|stringformat:"s" == categorie_active %}selected{% endif %}>{{ c.nom }}</option>
             {% endfor %}
         </select>
+
+        {% if user.is_staff %}
+            <label>
+                <input type="checkbox" name="a_verifier" value="1" {% if a_verifier %}checked{% endif %}>
+                À vérifier ({{ nb_a_verifier }})
+            </label>
+        {% endif %}
 
         <button type="submit" class="btn btn-petit">Filtrer</button>
         <a href="{% url 'incidents:list' %}" class="btn btn-petit">Réinitialiser</a>
@@ -46,7 +60,17 @@
             <tbody>
             {% for i in incidents %}
                 <tr>
-                    <td>{{ i.titre }}</td>
+                    <td>
+                        {{ i.titre }}
+                        {% if user.is_staff %}
+                            {% if i.photo_pertinente == False %}
+                                <br><small class="alerte-ia">⚠ Photo possiblement hors sujet</small>
+                            {% endif %}
+                            {% if i.categorie_divergente %}
+                                <br><small class="alerte-ia">⚠ L'IA suggère : {{ i.categorie_ia }} ({{ i.confiance_ia }} %)</small>
+                            {% endif %}
+                        {% endif %}
+                    </td>
                     <td>{{ i.categorie }}</td>
                     <td><span class="badge-statut statut-{{ i.statut }}">{{ i.get_statut_display }}</span></td>
                     <td>{{ i.date_signalement|date:"d/m/Y H:i" }}</td>
