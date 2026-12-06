@@ -8,13 +8,19 @@
 <div class="incidents-page">
     <div class="incidents-toolbar">
         <h2>Incidents signalés</h2>
-        <a href="{% url 'incidents:ajouter' %}" class="btn">+ Signaler un incident</a>
+        <div class="incident-actions">
+            <a href="{% url 'incidents:carte' %}" class="btn btn-petit">🗺 Voir la carte</a>
+            <a href="{% url 'incidents:ajouter' %}" class="btn">+ Signaler un incident</a>
+        </div>
     </div>
 
-    {% if user.is_staff and nb_a_verifier %}
+    {% if user.is_staff and compteurs.tout %}
         <p class="alerte-ia">
-            ⚠ {{ nb_a_verifier }} incident{{ nb_a_verifier|pluralize }} à vérifier
-            {% if not a_verifier %}— <a href="?a_verifier=1">les afficher</a>{% endif %}
+            ⚠ {{ compteurs.tout }} incident{{ compteurs.tout|pluralize }} à vérifier
+            {% if compteurs.doublons and not verif %}
+                · {{ compteurs.doublons }} doublon{{ compteurs.doublons|pluralize }} masqué{{ compteurs.doublons|pluralize }} de la liste
+            {% endif %}
+            {% if verif != "tout" %}— <a href="?verif=tout">les afficher</a>{% endif %}
         </p>
     {% endif %}
 
@@ -34,10 +40,13 @@
         </select>
 
         {% if user.is_staff %}
-            <label>
-                <input type="checkbox" name="a_verifier" value="1" {% if a_verifier %}checked{% endif %}>
-                À vérifier ({{ nb_a_verifier }})
-            </label>
+            <select name="verif">
+                <option value="">Liste normale (sans doublons)</option>
+                <option value="tout" {% if verif == "tout" %}selected{% endif %}>À vérifier ({{ compteurs.tout }})</option>
+                <option value="doublons" {% if verif == "doublons" %}selected{% endif %}>Doublons possibles ({{ compteurs.doublons }})</option>
+                <option value="photo" {% if verif == "photo" %}selected{% endif %}>Photos hors sujet ({{ compteurs.photo }})</option>
+                <option value="categorie" {% if verif == "categorie" %}selected{% endif %}>Catégorie différente de l'IA ({{ compteurs.categorie }})</option>
+            </select>
         {% endif %}
 
         <button type="submit" class="btn btn-petit">Filtrer</button>
@@ -68,6 +77,14 @@
                             {% endif %}
                             {% if i.categorie_divergente %}
                                 <br><small class="alerte-ia">⚠ L'IA suggère : {{ i.categorie_ia }} ({{ i.confiance_ia }} %)</small>
+                            {% endif %}
+                            {% with original=i.doublon_actif %}
+                                {% if original %}
+                                    <br><small class="alerte-ia">🔁 Doublon possible de « <a href="{% url 'incidents:detail' original.pk %}">{{ original.titre }}</a> » ({{ i.confiance_doublon }} %)</small>
+                                {% endif %}
+                            {% endwith %}
+                            {% if i.nb_similaires %}
+                                <br><small class="alerte-ia">👥 {{ i.nb_similaires }} signalement{{ i.nb_similaires|pluralize }} similaire{{ i.nb_similaires|pluralize }}</small>
                             {% endif %}
                         {% endif %}
                     </td>

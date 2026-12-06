@@ -1,51 +1,219 @@
 {% extends "base.html" %}
-{% load static %}
+{% load static l10n %}
 {% block title %}{{ incident.titre }}{% endblock %}
 
 {% block content %}
 <link rel="stylesheet" href="{% static 'css/incidents.css' %}">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<style>
+    .det { max-width: 1000px; margin: 0 auto; padding: 1rem 0 2.5rem; }
+    .det-retour { display: inline-block; margin-bottom: .8rem; color: #2a5a7c; text-decoration: none; font-weight: 600; }
+    .det-retour:hover { text-decoration: underline; }
+    .det-entete { display: flex; justify-content: space-between; align-items: flex-start; gap: 1rem; flex-wrap: wrap; margin-bottom: 1.2rem; }
+    .det-titre { margin: 0 0 .6rem; font-size: 1.8rem; line-height: 1.2; }
+    .det-badges { display: flex; gap: .5rem; flex-wrap: wrap; align-items: center; }
+    .puce { display: inline-block; padding: .25rem .75rem; border-radius: 999px; background: #eef2f6; color: #33475b; font-size: .85rem; font-weight: 600; }
+    .det-actions { display: flex; gap: .5rem; flex-wrap: wrap; align-items: center; }
+    .det-actions form { margin: 0; display: inline; }
 
-<div class="incidents-page">
-    <p><a href="{% url 'incidents:list' %}">&larr; Retour à la liste</a></p>
+    .btn-i { display: inline-flex; align-items: center; gap: .4rem; padding: .55rem 1.1rem; border-radius: 10px; border: 1px solid #c9d3dd; background: #fff; color: #1d2f40; font: inherit; font-weight: 600; text-decoration: none; cursor: pointer; transition: background .15s, box-shadow .15s; }
+    .btn-i:hover { background: #f2f6fa; box-shadow: 0 1px 4px rgba(0, 0, 0, .12); }
+    .btn-i-principal { background: #2a5a7c; border-color: #2a5a7c; color: #fff; }
+    .btn-i-principal:hover { background: #224a66; }
+    .btn-i-danger { color: #a61b1b; border-color: #e3b4b4; }
+    .btn-i-danger:hover { background: #fdecec; }
 
-    <h2>{{ incident.titre }}</h2>
-    <p>
-        {{ incident.categorie }} &middot;
-        <span class="badge-statut statut-{{ incident.statut }}">{{ incident.get_statut_display }}</span>
-    </p>
+    .det-grille { display: grid; grid-template-columns: 1.4fr 1fr; gap: 1.2rem; align-items: start; }
+    @media (max-width: 820px) { .det-grille { grid-template-columns: 1fr; } }
+    .bloc { background: #fff; border: 1px solid #e1e7ee; border-radius: 14px; padding: 1.1rem 1.2rem; box-shadow: 0 1px 3px rgba(0, 0, 0, .05); margin-bottom: 1.2rem; }
+    .bloc h3 { margin: 0 0 .7rem; font-size: 1.05rem; }
+    .bloc p { margin: .4rem 0; }
+    .muted { color: #667788; }
+    .bloc-alerte { background: #fff8e1; border-color: #f0d58a; }
+    .det-photo { width: 100%; max-height: 460px; object-fit: cover; border-radius: 10px; display: block; }
 
-    {% if incident.photo %}
-        <img src="{{ incident.photo.url }}" alt="Photo de l'incident" class="incident-photo">
-    {% endif %}
+    .infos { list-style: none; margin: 0; padding: 0; }
+    .infos li { display: flex; justify-content: space-between; gap: 1rem; padding: .55rem 0; border-bottom: 1px solid #eef2f6; }
+    .infos li:last-child { border-bottom: 0; }
+    .infos .etiquette { color: #667788; }
+    .infos .valeur { font-weight: 600; text-align: right; }
 
-    {% if user.is_staff and incident.photo_pertinente is not None %}
-        <div class="analyse-ia">
-            <strong>Analyse IA de la photo</strong>
-            {% if incident.photo_pertinente == False %}
-                <p>⚠ Photo possiblement hors sujet.</p>
-            {% else %}
-                <p>Catégorie suggérée : {{ incident.categorie_ia|default:"autre" }} ({{ incident.confiance_ia }} %)</p>
-            {% endif %}
-            {% if incident.explication_ia %}<p>{{ incident.explication_ia }}</p>{% endif %}
-            {% if incident.categorie_divergente %}
-                <p>⚠ Différent de la catégorie choisie par le citoyen ({{ incident.categorie }}). L'agent peut la corriger avec « Modifier ».</p>
+    #mini-carte { height: 240px; border-radius: 10px; position: relative; z-index: 0; }
+
+    .suivi { list-style: none; display: flex; margin: 0; padding: 0; }
+    .suivi li { flex: 1; text-align: center; position: relative; color: #8a98a8; font-size: .85rem; font-weight: 600; }
+    .suivi li::before { content: ""; display: block; width: 18px; height: 18px; border-radius: 50%; background: #d5dde6; margin: 0 auto .35rem; position: relative; z-index: 1; }
+    .suivi li::after { content: ""; position: absolute; top: 8px; left: -50%; width: 100%; height: 3px; background: #d5dde6; z-index: 0; }
+    .suivi li:first-child::after { display: none; }
+    .suivi li.fait { color: #1d2f40; }
+    .suivi li.fait::before, .suivi li.fait::after { background: #2e7d32; }
+
+    dialog { border: 0; border-radius: 14px; padding: 1.5rem; max-width: 420px; box-shadow: 0 10px 40px rgba(0, 0, 0, .25); }
+    dialog::backdrop { background: rgba(0, 0, 0, .5); }
+    dialog form { display: flex; gap: .5rem; justify-content: flex-end; margin-top: 1rem; }
+</style>
+
+<div class="det">
+    <a class="det-retour" href="{% url 'incidents:list' %}">&larr; Retour à la liste</a>
+
+    <div class="det-entete">
+        <div>
+            <h1 class="det-titre">{{ incident.titre }}</h1>
+            <div class="det-badges">
+                <span class="badge-statut statut-{{ incident.statut }}">{{ incident.get_statut_display }}</span>
+                <span class="puce">🏷 {{ incident.categorie }}</span>
+                <span class="puce">📅 {{ incident.date_signalement|date:"d/m/Y H:i" }}</span>
+            </div>
+        </div>
+        <div class="det-actions">
+            <a href="{% url 'incidents:carte' %}" class="btn-i">🗺 Voir la carte</a>
+            {% if user.is_staff %}
+                <a href="{% url 'incidents:modifier' incident.pk %}" class="btn-i btn-i-principal">✏️ Modifier</a>
+                <button type="button" class="btn-i btn-i-danger"
+                        onclick="document.getElementById('dialogue-archiver').showModal()">🗄 Archiver</button>
             {% endif %}
         </div>
-    {% endif %}
+    </div>
 
-    {{ incident.description|linebreaks }}
+    <div class="det-grille">
+        <div>
+            {% if incident.photo %}
+                <div class="bloc">
+                    <img src="{{ incident.photo.url }}" alt="Photo de l'incident" class="det-photo">
+                </div>
+            {% endif %}
 
-    <ul class="incident-meta">
-        <li>Signalé par : {{ incident.auteur.get_username }}</li>
-        <li>Le : {{ incident.date_signalement|date:"d/m/Y H:i" }}</li>
-        <li>
-            Position : {{ incident.latitude }}, {{ incident.longitude }}
-            (<a href="https://www.openstreetmap.org/?mlat={{ incident.latitude }}&amp;mlon={{ incident.longitude }}#map=17/{{ incident.latitude }}/{{ incident.longitude }}" target="_blank" rel="noopener">voir sur la carte</a>)
-        </li>
-    </ul>
+            <div class="bloc">
+                <h3>Description</h3>
+                {{ incident.description|linebreaks }}
+            </div>
 
-    {% if user.is_staff %}
-        <a href="{% url 'incidents:modifier' incident.pk %}" class="btn">Modifier</a>
-    {% endif %}
+            {% if user.is_staff %}
+                {% if incident.photo_pertinente is not None %}
+                    <div class="bloc bloc-alerte">
+                        <h3>🤖 Analyse IA de la photo</h3>
+                        {% if incident.photo_pertinente == False %}
+                            <p>⚠ Photo possiblement hors sujet.</p>
+                        {% else %}
+                            <p>Catégorie suggérée : <strong>{{ incident.categorie_ia|default:"autre" }}</strong> ({{ incident.confiance_ia }} %)</p>
+                        {% endif %}
+                        {% if incident.explication_ia %}<p class="muted">{{ incident.explication_ia }}</p>{% endif %}
+                        {% if incident.categorie_divergente %}
+                            <p>⚠ Différent de la catégorie choisie par le citoyen ({{ incident.categorie }}). Corrigez-la avec « Modifier ».</p>
+                        {% endif %}
+                    </div>
+                {% endif %}
+
+                <div class="bloc {% if incident.doublon_actif %}bloc-alerte{% endif %}">
+                    <h3>🔁 Doublons</h3>
+                    {% with original=incident.doublon_actif %}
+                        {% if original %}
+                            <p>
+                                Ce signalement ressemble à
+                                « <a href="{% url 'incidents:detail' original.pk %}">{{ original.titre }}</a> »
+                                ({{ incident.confiance_doublon }} %).
+                            </p>
+                            {% if incident.explication_doublon %}<p class="muted">{{ incident.explication_doublon }}</p>{% endif %}
+                            <div class="det-actions">
+                                <form method="post" action="{% url 'incidents:confirmer_doublon' incident.pk %}">
+                                    {% csrf_token %}
+                                    <button type="submit" class="btn-i btn-i-principal">Confirmer le doublon (fusionner)</button>
+                                </form>
+                                <form method="post" action="{% url 'incidents:pas_doublon' incident.pk %}">
+                                    {% csrf_token %}
+                                    <button type="submit" class="btn-i">Ce n'est pas un doublon</button>
+                                </form>
+                            </div>
+                        {% else %}
+                            <p class="muted">Aucun doublon détecté pour ce signalement.</p>
+                        {% endif %}
+                    {% endwith %}
+
+                    {% if similaires %}
+                        <p><strong>👥 {{ similaires|length }} signalement{{ similaires|length|pluralize }} similaire{{ similaires|length|pluralize }}</strong></p>
+                        <ul>
+                            {% for s in similaires %}
+                                <li>
+                                    <a href="{% url 'incidents:detail' s.pk %}">{{ s.titre }}</a>
+                                    — {{ s.date_signalement|date:"d/m/Y" }}, par {{ s.auteur.get_username }}
+                                </li>
+                            {% endfor %}
+                        </ul>
+                    {% endif %}
+                    {% if nb_fusionnes %}
+                        <p class="muted">{{ nb_fusionnes }} doublon{{ nb_fusionnes|pluralize }} déjà fusionné{{ nb_fusionnes|pluralize }} (archivé{{ nb_fusionnes|pluralize }}).</p>
+                    {% endif %}
+
+                    <form method="post" action="{% url 'incidents:relancer_doublons' incident.pk %}" style="margin-top:.8rem;">
+                        {% csrf_token %}
+                        <button type="submit" class="btn-i">🔎 Relancer la détection</button>
+                    </form>
+                </div>
+            {% endif %}
+        </div>
+
+        <div>
+            <div class="bloc">
+                <h3>Avancement</h3>
+                <ol class="suivi">
+                    <li class="fait">Signalé</li>
+                    <li class="{% if incident.statut == 'en_cours' or incident.statut == 'resolu' %}fait{% endif %}">En cours</li>
+                    <li class="{% if incident.statut == 'resolu' %}fait{% endif %}">Résolu</li>
+                </ol>
+            </div>
+
+            <div class="bloc">
+                <h3>Informations</h3>
+                <ul class="infos">
+                    <li><span class="etiquette">Signalé par</span><span class="valeur">{{ incident.auteur.get_username }}</span></li>
+                    <li><span class="etiquette">Catégorie</span><span class="valeur">{{ incident.categorie }}</span></li>
+                    <li><span class="etiquette">Date</span><span class="valeur">{{ incident.date_signalement|date:"d/m/Y H:i" }}</span></li>
+                    <li><span class="etiquette">Position</span><span class="valeur">{{ incident.latitude|unlocalize }}, {{ incident.longitude|unlocalize }}</span></li>
+                </ul>
+            </div>
+
+            <div class="bloc">
+                <h3>Localisation</h3>
+                <div id="mini-carte"
+                     data-lat="{{ incident.latitude|unlocalize }}"
+                     data-lng="{{ incident.longitude|unlocalize }}"
+                     data-statut="{{ incident.statut }}"></div>
+                <p>
+                    <a href="https://www.openstreetmap.org/?mlat={{ incident.latitude|unlocalize }}&amp;mlon={{ incident.longitude|unlocalize }}#map=17/{{ incident.latitude|unlocalize }}/{{ incident.longitude|unlocalize }}"
+                       target="_blank" rel="noopener">Ouvrir dans OpenStreetMap ↗</a>
+                </p>
+            </div>
+        </div>
+    </div>
 </div>
+
+{% if user.is_staff %}
+<dialog id="dialogue-archiver">
+    <h3>Confirmer l'archivage</h3>
+    <p>Archiver le signalement « {{ incident.titre }} » ?</p>
+    <form method="post" action="{% url 'incidents:archiver' incident.pk %}">
+        {% csrf_token %}
+        <button type="button" class="btn-i" onclick="this.closest('dialog').close()">Annuler</button>
+        <button type="submit" class="btn-i btn-i-danger">Archiver</button>
+    </form>
+</dialog>
+{% endif %}
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script>
+const zone = document.getElementById("mini-carte");
+const lat = parseFloat(zone.dataset.lat);
+const lng = parseFloat(zone.dataset.lng);
+const COULEURS = {signale: "#c62828", en_cours: "#ef8f00", resolu: "#2e7d32"};
+
+const carte = L.map("mini-carte", {scrollWheelZoom: false}).setView([lat, lng], 16);
+L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
+    maxZoom: 19,
+    attribution: "&copy; OpenStreetMap",
+}).addTo(carte);
+L.circleMarker([lat, lng], {
+    radius: 11, color: "#ffffff", weight: 3,
+    fillColor: COULEURS[zone.dataset.statut] || "#c62828", fillOpacity: 1,
+}).addTo(carte);
+</script>
 {% endblock %}

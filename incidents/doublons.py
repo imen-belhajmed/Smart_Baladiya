@@ -1,3 +1,4 @@
+import io
 import json
 import logging
 import math
@@ -7,26 +8,22 @@ from datetime import timedelta
 from django.utils import timezone
 from google import genai
 from google.genai import types
+from PIL import Image
 
 from .classifier import MODELE
 from .models import Incident
 
-RAYON_METRES = 100       # distance maximale entre deux signalements voisins
-FENETRE_JOURS = 30       # on ne compare qu'aux incidents récents
+RAYON_METRES = 150       # distance maximale entre deux signalements voisins
+FENETRE_JOURS = 30       # on ne compare que des incidents proches dans le temps
 RAYON_SANS_IA = 25       # règle de secours si l'IA est indisponible
-MAX_CANDIDATS = 3
+MAX_CANDIDATS = 4
 SEUIL_CONFIANCE = 60     # confiance minimale de l'IA pour parler de doublon
+SEUIL_PHOTO = 8          # écart d'empreinte (sur 64) en dessous duquel deux photos sont "la même image"
 
-PROMPT = """Tu aides une mairie à repérer les signalements en double.
-Un citoyen vient de signaler :
-NOUVEAU : « {titre} » — {description}
-
-Signalements existants, proches et de même catégorie :
-{candidats}
-
-Le nouveau signalement décrit-il le MÊME problème (même endroit, même objet) que l'un d'eux ?
+QUESTION = """Le signalement À VÉRIFIER décrit-il le MÊME problème (même endroit, même objet) qu'un des signalements existants ?
+Compare les textes ET les photos.
 Réponds uniquement avec un objet JSON, sans texte autour :
-{{"correspondance": <numéro du signalement identique, ou 0 si aucun>, "confiance": <entier de 0 à 100>, "explication": "<une phrase courte en français>"}}"""
+{"correspondance": <numéro du signalement identique, ou 0 si aucun>, "confiance": <entier de 0 à 100>, "explication": "<une phrase courte en français>"}"""
 
 
 def distance_metres(lat1, lng1, lat2, lng2):
@@ -40,21 +37,23 @@ def distance_metres(lat1, lng1, lat2, lng2):
 
 
 def trouver_candidats(incident):
-    """Incidents récents, de même catégorie, à moins de RAYON_METRES (du plus proche au plus lointain)."""
+    """Incidents de même catégorie, proches dans l'espace (RAYON_METRES) et dans le temps."""
     lat, lng = float(incident.latitude), float(incident.longitude)
     marge_lat = RAYON_METRES / 111_000
     marge_lng = RAYON_METRES / (111_000 * max(math.cos(math.radians(lat)), 0.01))
-    depuis = timezone.now() - timedelta(days=FENETRE_JOURS)
+    reference = incident.date_signalement or timezone.now()
+    fenetre = timedelta(days=FENETRE_JOURS)
 
     qs = Incident.objects.filter(
         est_archive=False,
         categorie=incident.categorie,
-        date_signalement__gte=depuis,
+        date_signalement__gte=reference - fenetre,
+        date_signalement__lte=reference + fenetre,
         latitude__range=(lat - marge_lat, lat + marge_lat),
         longitude__range=(lng - marge_lng, lng + marge_lng),
     ).select_related("doublon_de")
     if incident.pk:
-        qs = qs.exclude(pk=incident.pk)
+        qs = qs.exclude(pk=incident.pk).exclude(doublon_de=incident)
 
     trouves = []
     for autre in qs:
@@ -65,24 +64,85 @@ def trouver_candidats(incident):
     return trouves[:MAX_CANDIDATS]
 
 
-def _demander_a_l_ia(incident, candidats):
-    lignes = []
-    for i, (distance, autre) in enumerate(candidats, start=1):
-        lignes.append(
-            f"{i}. « {autre.titre} » — {autre.description[:300]} "
-            f"(à {round(distance)} m, signalé le {autre.date_signalement:%d/%m/%Y})"
+
+def _lire_upload(photo):
+    """Octets de la photo qui vient d'être envoyée (None si absente)."""
+    if not photo:
+        return None
+    try:
+        photo.seek(0)
+        donnees = photo.read()
+        photo.seek(0)  
+        return donnees
+    except Exception:
+        return None
+
+
+def _lire_champ(champ):
+    """Octets de la photo d'un incident déjà enregistré (None si absente ou illisible)."""
+    if not champ:
+        return None
+    try:
+        champ.open("rb")
+        try:
+            return champ.read()
+        finally:
+            champ.close()
+    except Exception:
+        return None
+
+
+def _empreinte(donnees):
+    """Empreinte perceptuelle (dHash 64 bits) : deux photos quasi identiques ont des empreintes proches."""
+    img = Image.open(io.BytesIO(donnees)).convert("L").resize((9, 8), Image.Resampling.LANCZOS)
+    pixels = img.tobytes()
+    bits = 0
+    for ligne in range(8):
+        for col in range(8):
+            gauche = pixels[ligne * 9 + col]
+            droite = pixels[ligne * 9 + col + 1]
+            bits = (bits << 1) | (1 if gauche > droite else 0)
+    return bits
+
+
+def _ecart(a, b):
+    return bin(a ^ b).count("1")
+
+
+def _reduire(donnees):
+    """Image réduite en JPEG pour l'envoi à l'IA."""
+    img = Image.open(io.BytesIO(donnees)).convert("RGB")
+    img.thumbnail((768, 768))
+    tampon = io.BytesIO()
+    img.save(tampon, format="JPEG", quality=80)
+    return tampon.getvalue()
+
+
+
+def _comparer_par_ia(incident, octets_incident, candidats):
+    contenu = [f"Signalement À VÉRIFIER : « {incident.titre} » — {incident.description[:300]}"]
+    if octets_incident:
+        contenu.append(types.Part.from_bytes(data=_reduire(octets_incident), mime_type="image/jpeg"))
+
+    for i, (distance, autre, octets) in enumerate(candidats, start=1):
+        contenu.append(
+            f"Signalement existant n°{i} : « {autre.titre} » — {autre.description[:300]} "
+            f"(à {round(distance)} m, le {autre.date_signalement:%d/%m/%Y})"
         )
+        if octets:
+            try:
+                contenu.append(types.Part.from_bytes(data=_reduire(octets), mime_type="image/jpeg"))
+            except Exception:
+                pass
+    contenu.append(QUESTION)
+
     client = genai.Client(
         api_key=os.environ.get("GEMINI_API_KEY"),
-        http_options=types.HttpOptions(timeout=15000),  # 15 secondes
+        http_options=types.HttpOptions(timeout=20000),  # 20 secondes
     )
     reponse = client.models.generate_content(
         model=MODELE,
-        contents=PROMPT.format(
-            titre=incident.titre,
-            description=incident.description[:300],
-            candidats="\n".join(lignes),
-        ),
+        contents=contenu,
         config=types.GenerateContentConfig(
             response_mime_type="application/json",
             temperature=0,
@@ -96,30 +156,73 @@ def _demander_a_l_ia(incident, candidats):
     return numero, confiance, str(resultat.get("explication", ""))[:200]
 
 
-def detecter_doublon(incident):
-    """Cherche un signalement identique déjà enregistré et remplit les champs doublon
-    de l'incident (sans l'enregistrer). Silencieux en cas d'échec."""
+def detecter_doublon(incident, photo=None):
+    """Cherche un signalement identique déjà enregistré.
+
+    - "ce"    : l'incident donné est le doublon (ses champs sont remplis, sans enregistrement)
+    - "autre" : un incident plus récent est le doublon de celui-ci (il est enregistré)
+    - None    : aucun doublon trouvé (ou échec silencieux)
+    """
     try:
-        candidats = trouver_candidats(incident)
-        if not candidats:
-            return
+        trouves = trouver_candidats(incident)
+        if not trouves:
+            return None
+
+        octets_incident = _lire_upload(photo) if photo else _lire_champ(incident.photo)
+        candidats = [(d, autre, _lire_champ(autre.photo)) for d, autre in trouves]
 
         choix, confiance, explication = None, 0, ""
-        try:
-            numero, confiance, explication = _demander_a_l_ia(incident, candidats)
-            if 1 <= numero <= len(candidats) and confiance >= SEUIL_CONFIANCE:
-                choix = candidats[numero - 1][1]
-        except Exception:
-            logging.exception("Détection de doublons par IA impossible, règle de proximité utilisée")
-            distance, plus_proche = candidats[0]
-            if distance <= RAYON_SANS_IA:
-                choix, confiance = plus_proche, 50
-                explication = f"Même catégorie à {round(distance)} m (règle de proximité)."
 
-        if choix:
-            
-            incident.doublon_de = choix.doublon_actif or choix
-            incident.confiance_doublon = confiance
-            incident.explication_doublon = explication
+       
+        if octets_incident:
+            try:
+                empreinte = _empreinte(octets_incident)
+                meilleur = None
+                for distance, autre, octets in candidats:
+                    if not octets:
+                        continue
+                    ecart = _ecart(empreinte, _empreinte(octets))
+                    if ecart <= SEUIL_PHOTO and (meilleur is None or ecart < meilleur[0]):
+                        meilleur = (ecart, distance, autre)
+                if meilleur:
+                    ecart, distance, autre = meilleur
+                    choix = autre
+                    confiance = 100 - 2 * ecart
+                    explication = f"Photo quasi identique à celle de « {autre.titre} » (à {round(distance)} m)."
+            except Exception:
+                logging.exception("Comparaison des photos impossible")
+
+       
+        if not choix:
+            try:
+                numero, confiance, explication = _comparer_par_ia(incident, octets_incident, candidats)
+                if 1 <= numero <= len(candidats) and confiance >= SEUIL_CONFIANCE:
+                    choix = candidats[numero - 1][1]
+            except Exception:
+                logging.exception("Détection de doublons par IA impossible, règle de proximité utilisée")
+                distance, plus_proche, _ = candidats[0]
+                if distance <= RAYON_SANS_IA:
+                    choix, confiance = plus_proche, 50
+                    explication = f"Même catégorie à {round(distance)} m (règle de proximité)."
+
+        if not choix:
+            return None
+
+       
+        if incident.pk and choix.date_signalement > incident.date_signalement:
+            if choix.doublon_de_id is None:
+                choix.doublon_de = incident.doublon_actif or incident
+                choix.confiance_doublon = confiance
+                choix.explication_doublon = explication
+                choix.save(update_fields=["doublon_de", "confiance_doublon", "explication_doublon"])
+                return "autre"
+            return None
+
+     
+        incident.doublon_de = choix.doublon_actif or choix
+        incident.confiance_doublon = confiance
+        incident.explication_doublon = explication
+        return "ce"
     except Exception:
         logging.exception("Détection de doublons impossible")
+        return None
