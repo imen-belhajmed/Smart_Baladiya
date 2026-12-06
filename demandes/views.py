@@ -8,6 +8,7 @@ from django.http import FileResponse, Http404
 from django.shortcuts import get_object_or_404, redirect, render
 from django.views.decorators.http import require_POST
 
+from accounts.models import User
 from . import services
 from .forms import DemandeAdministrativeForm, TraitementForm, VerificationForm
 from .models import DemandeAdministrative, Notification
@@ -21,26 +22,39 @@ def _acteur(autorise, message):
         def enveloppe(request, *args, **kwargs):
             if not autorise(request.user):
                 messages.error(request, message)
-                return redirect('demandes:accueil')
+                if request.user.est_agent or request.user.role == User.Role.CITOYEN:
+                    return redirect('demandes:accueil')
+                return redirect('accounts:dashboard')
             return vue(request, *args, **kwargs)
         return enveloppe
     return decorateur
 
 
 agent_requis = _acteur(lambda u: u.est_agent, "Cette page est réservée aux agents municipaux.")
-citoyen_requis = _acteur(lambda u: not u.est_agent, "Cette page est réservée aux citoyens.")
+citoyen_requis = _acteur(
+    lambda u: u.role == User.Role.CITOYEN,
+    "Cette page est réservée aux citoyens.",
+)
+demandes_requises = _acteur(
+    lambda u: u.role == User.Role.CITOYEN or u.est_agent,
+    "Cet espace est réservé aux citoyens et aux agents municipaux.",
+)
 
 
 def _demande_visible(request, pk):
     """Une demande est visible par son propriétaire et par les agents."""
     demande = get_object_or_404(DemandeAdministrative, pk=pk)
-    if demande.citoyen_id != request.user.pk and not request.user.est_agent:
+    est_proprietaire_citoyen = (
+        request.user.role == User.Role.CITOYEN
+        and demande.citoyen_id == request.user.pk
+    )
+    if not est_proprietaire_citoyen and not request.user.est_agent:
         raise PermissionDenied
     return demande
 
 
 # ---------------------------------------------------------------- Accueil (adapté à l'acteur)
-@login_required
+@demandes_requises
 def accueil(request):
     if request.user.est_agent:
         qs = DemandeAdministrative.objects.all()

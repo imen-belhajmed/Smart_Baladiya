@@ -1,7 +1,7 @@
 {% extends 'demandes/base_demandes.html' %}
 {% load demandes_tags %}
 {% block title %}Demande{% endblock %}
-{% block content %}
+{% block demandes_content %}
 <div class="mb-3">
   <h2 class="mb-1">{{ demande.get_type_document_display }}</h2>
   <span class="badge bg-{{ demande.statut|couleur_statut }} fs-6">{{ demande.get_statut_display }}</span>

@@ -1,0 +1,60 @@
+{% extends "base.html" %}
+{% block title %}Mon espace{% endblock %}
+{% block content %}
+<section class="workspace-header">
+  <div>
+    <span class="eyebrow eyebrow-dark">Votre espace de travail</span>
+    <h1>Bonjour{% if user.first_name %}, {{ user.first_name }}{% else %}, {{ user.username }}{% endif %}</h1>
+    <p>Connecté en tant que <strong>{{ user.get_role_display }}</strong>. Retrouvez ici les services correspondant à votre rôle.</p>
+  </div>
+  <a class="btn" href="{% url 'accounts:profile' %}">Mon profil <span aria-hidden="true">↗</span></a>
+</section>
+
+{% if user.requested_role %}
+  <aside class="role-request-status" aria-live="polite">
+    <span class="role-request-status-icon" aria-hidden="true">…</span>
+    <div>
+      <strong>Demande de rôle en cours</strong>
+      <p>Votre demande pour le rôle « {{ user.get_requested_role_display }} » attend la validation d’un administrateur. Votre accès reste celui d’un citoyen jusqu’à sa validation.</p>
+    </div>
+    <span class="status-pill">En attente</span>
+  </aside>
+{% endif %}
+
+<section class="workspace-section" aria-labelledby="workspace-services-title">
+  <div class="section-heading">
+    <div>
+      <span class="eyebrow eyebrow-dark">Accès par rôle</span>
+      <h2 id="workspace-services-title">Vos modules</h2>
+    </div>
+    <p>Les modules métier associés à votre rôle sont regroupés ici. Chaque module conserve ses propres règles d’accès.</p>
+  </div>
+
+  <div class="workspace-grid">
+    {% for module in module_cards %}
+      <a class="workspace-card" href="{{ module.url }}">
+        <span class="workspace-card-icon" aria-hidden="true">{{ module.symbol }}</span>
+        <span class="workspace-card-copy">
+          <span class="service-label">{{ module.category }}</span>
+          <strong>{{ module.title }}</strong>
+          <span>{{ module.description }}</span>
+        </span>
+        <span class="workspace-card-arrow" aria-hidden="true">↗</span>
+      </a>
+    {% empty %}
+      <p class="workspace-empty">Aucun module n’est associé à ce rôle. Contactez un administrateur pour vérifier votre compte.</p>
+    {% endfor %}
+  </div>
+</section>
+
+{% if is_role_admin %}
+  <section class="workspace-admin-callout">
+    <div>
+      <span class="eyebrow">Administration des comptes</span>
+      <h2>Demandes de rôle</h2>
+      <p>Consultez les demandes en attente et activez les rôles métiers approuvés.</p>
+    </div>
+    <a class="btn btn-hero" href="{% url 'accounts:role-management' %}">Gérer les rôles <span aria-hidden="true">→</span></a>
+  </section>
+{% endif %}
+{% endblock %}

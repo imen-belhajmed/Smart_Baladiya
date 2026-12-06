@@ -1,0 +1,76 @@
+{% extends "base.html" %}
+{% block title %}Gestion des rôles{% endblock %}
+{% block content %}
+<section class="page-header role-management-header">
+  <div>
+    <span class="eyebrow eyebrow-dark">Espace administrateur</span>
+    <h1>Gestion des rôles</h1>
+    <p class="sous-titre">Les inscriptions ne donnent aucun rôle métier automatiquement. Examinez chaque demande avant d’activer l’accès correspondant.</p>
+  </div>
+  <a class="btn" href="{% url 'accounts:dashboard' %}">Retour à mon espace</a>
+</section>
+
+<section class="role-management-summary" aria-label="Résumé des demandes">
+  <span class="role-management-count">{{ pending_count }}</span>
+  <div><strong>demande{{ pending_count|pluralize:"s" }} en attente</strong><p>Une validation attribue le rôle demandé et retire automatiquement l’accès « staff » s’il n’est plus justifié.</p></div>
+</section>
+
+<section class="card role-management-card">
+  <div class="section-heading">
+    <div><span class="eyebrow eyebrow-dark">À examiner</span><h2>Demandes de rôle</h2></div>
+  </div>
+  {% if pending_requests %}
+    <div class="role-table-wrap">
+      <table class="role-table">
+        <thead><tr><th>Compte</th><th>Rôle actuel</th><th>Rôle demandé</th><th>Action</th></tr></thead>
+        <tbody>
+          {% for account in pending_requests %}
+            <tr>
+              <td><strong>{{ account.username }}</strong><small>{{ account.email|default:"Aucune adresse e-mail" }}</small></td>
+              <td>{{ account.get_role_display }}</td>
+              <td><span class="status-pill">{{ account.get_requested_role_display }}</span></td>
+              <td>
+                <div class="role-review-actions">
+                  <form method="post" action="{% url 'accounts:review-role-request' account.pk %}">
+                    {% csrf_token %}<input type="hidden" name="action" value="approve">
+                    <button class="btn btn-bleu btn-petit" type="submit">Approuver</button>
+                  </form>
+                  <form method="post" action="{% url 'accounts:review-role-request' account.pk %}">
+                    {% csrf_token %}<input type="hidden" name="action" value="reject">
+                    <button class="btn btn-petit" type="submit">Refuser</button>
+                  </form>
+                </div>
+              </td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  {% else %}
+    <p class="workspace-empty">Aucune demande de rôle n’attend de validation.</p>
+  {% endif %}
+</section>
+
+<section class="card role-management-card">
+  <div class="section-heading">
+    <div><span class="eyebrow eyebrow-dark">Comptes actifs</span><h2>Utilisateurs de la plateforme</h2></div>
+  </div>
+  <div class="role-table-wrap">
+    <table class="role-table">
+      <thead><tr><th>Compte</th><th>Rôle actif</th><th>État</th><th>Inscription</th></tr></thead>
+      <tbody>
+        {% for account in accounts %}
+          <tr>
+            <td><strong>{{ account.username }}</strong><small>{{ account.email|default:"Aucune adresse e-mail" }}</small></td>
+            <td>{{ account.get_role_display }}</td>
+            <td>{% if account.is_active %}<span class="status-pill status-pill-active">Actif</span>{% else %}<span class="status-pill status-pill-inactive">Désactivé</span>{% endif %}</td>
+            <td>{{ account.date_joined|date:"d/m/Y" }}</td>
+          </tr>
+        {% empty %}
+          <tr><td colspan="4" class="workspace-empty">Aucun compte à afficher.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+{% endblock %}

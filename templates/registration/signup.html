@@ -1,15 +1,35 @@
 {% extends "base.html" %}
+{% load static %}
 {% block title %}Inscription{% endblock %}
 {% block content %}
-  <h1>Créer un compte</h1>
-  <section class="card">
-    <form method="post" class="formulaire">
+<section class="auth-layout">
+  <div class="auth-story">
+    <span class="eyebrow">Rejoignez votre commune</span>
+    <h1>Un espace pensé<br>pour <span>vous.</span></h1>
+    <p>Suivez vos démarches, recevez les informations locales et prenez part à la vie de votre ville.</p>
+    <div class="auth-story-mark"><span>SB</span><div><strong>Smart Baladiya</strong><small>La ville, plus proche</small></div></div>
+  </div>
+  <section class="auth-card">
+    <span class="eyebrow eyebrow-dark">Créer votre espace</span>
+    <h2>Bienvenue à bord</h2>
+    <p class="auth-intro">Quelques informations suffisent pour commencer.</p>
+    {% if form.errors %}
+      <div class="validation-summary" role="alert">
+        <strong>Vérifiez les informations saisies.</strong>
+        <span>Les champs signalés ci-dessous doivent être corrigés avant l’inscription.</span>
+      </div>
+    {% endif %}
+    <form method="post" class="formulaire auth-form" data-signup-validation>
       {% csrf_token %}
       {{ form.as_p }}
-      <div class="actions">
-        <button class="btn btn-bleu" type="submit">S'inscrire</button>
-        <a class="btn" href="{% url 'accounts:login' %}">J'ai déjà un compte</a>
-      </div>
+      <div class="signup-notification" id="signup-notification" role="alert" aria-live="assertive" hidden></div>
+      <p class="role-approval-note">Les rôles métiers sont soumis à validation. Votre compte restera citoyen jusqu’à l’approbation de votre demande.</p>
+      <button class="btn btn-bleu auth-submit" type="submit">Créer mon compte <span aria-hidden="true">→</span></button>
     </form>
+    <p class="auth-switch">Vous avez déjà un compte ? <a href="{% url 'accounts:login' %}">Se connecter</a></p>
   </section>
+</section>
+{% endblock %}
+{% block extra_scripts %}
+<script src="{% static 'js/signup-validation.js' %}" defer></script>
 {% endblock %}

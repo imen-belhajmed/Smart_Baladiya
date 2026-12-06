@@ -85,6 +85,25 @@ class DemandesTests(TestCase):
         self.assertNotContains(r, 'Mes demandes')
         self.assertEqual(self.client.get(reverse('demandes:tableau_agent')).status_code, 200)
 
+    def test_roles_metiers_non_concernes_ne_peuvent_pas_entrer_dans_demandes(self):
+        for role in (
+            User.Role.COMMERCANT,
+            User.Role.CONTROLEUR,
+            User.Role.MODERATEUR,
+            User.Role.COLLECTE,
+        ):
+            with self.subTest(role=role):
+                account = User.objects.create_user(
+                    username=f'role-{role}',
+                    password='x',
+                    role=role,
+                )
+                self.client.force_login(account)
+                response = self.client.get(reverse('demandes:accueil'))
+                self.assertRedirects(response, reverse('accounts:dashboard'))
+                response = self.client.get(reverse('demandes:liste'))
+                self.assertRedirects(response, reverse('accounts:dashboard'))
+
     def test_visiteur_non_connecte(self):
         self.assertEqual(self.client.get(reverse('demandes:accueil')).status_code, 302)
         self.assertEqual(self.client.get(reverse('demandes:liste')).status_code, 302)
