@@ -57,3 +57,7 @@ dialog form { display: flex; gap: .5rem; justify-content: flex-end; margin-top: 
 .incident-photo { max-width: 100%; max-height: 420px; border-radius: 8px; margin: 1rem 0; }
 .incident-meta { list-style: none; padding: 0; color: #555; }
 .incident-meta li { margin-bottom: .3rem; }
+
+/* Avertissements de l'analyse IA (visibles uniquement par les agents) */
+.alerte-ia { color: #8a5a00; font-weight: 600; }
+.analyse-ia { background: #fff8e1; border: 1px solid #f0d58a; border-radius: 8px; padding: .8rem 1rem; margin: 1rem 0; }
