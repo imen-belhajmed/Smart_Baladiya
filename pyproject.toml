@@ -13,6 +13,7 @@ dependencies = [
     "markdown>=3.8",
     "pillow>=13.0.0",
     "python-dotenv>=1.2.4",
+    "google-genai>=3.7.0",
 ]
 
 [project.scripts]
