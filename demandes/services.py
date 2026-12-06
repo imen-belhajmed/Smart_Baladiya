@@ -1,6 +1,7 @@
 """Logique métier du module Demandes : estimation des délais, empreinte, notifications."""
 import hashlib
 import math
+from statistics import median
 
 from django.contrib.auth import get_user_model
 from django.db.models import Q
@@ -17,24 +18,28 @@ DELAIS_BASE_HEURES = {
 
 
 def estimer_delai_heures(type_document):
-    """Estimation intelligente du délai de traitement (en heures).
+    """Prévision locale du délai, fondée sur l'historique et la charge active.
 
-    1. délai de base selon le type de document ;
-    2. affiné par la durée moyenne réelle des demandes déjà validées (si >= 3) ;
-    3. majoré selon la charge actuelle (+1 h par tranche de 5 demandes en attente).
+    La médiane des durées récentes limite l'effet des demandes exceptionnellement longues.
     """
     from .models import DemandeAdministrative as D
 
     base = DELAIS_BASE_HEURES.get(type_document, 24)
-    validees = D.objects.filter(type_document=type_document, statut='validee').order_by('-date_mise_a_jour')[:50]
+    traitees = D.objects.filter(
+        type_document=type_document,
+        statut__in=['validee', 'rejetee'],
+    ).order_by('-date_mise_a_jour')[:50]
     durees = [
         max(1, math.ceil((d.date_mise_a_jour - d.date_creation).total_seconds() / 3600))
-        for d in validees
+        for d in traitees
     ]
     if len(durees) >= 3:
-        base = round(0.5 * base + 0.5 * sum(durees) / len(durees))
+        base = math.ceil((base + median(durees)) / 2)
+
     charge = D.objects.filter(statut__in=['en_attente', 'en_cours']).count()
-    return max(1, base + charge // 5)
+    capacite = max(1, agents().count() * 5)
+    majoration_charge = math.ceil(charge / capacite) if charge else 0
+    return max(1, base + majoration_charge)
 
 
 def empreinte_fichier(fichier):
@@ -49,7 +54,11 @@ def empreinte_fichier(fichier):
 
 def agents():
     User = get_user_model()
-    return User.objects.filter(Q(role__in=['agent', 'admin']) | Q(is_superuser=True)).distinct()
+    return (
+        User.objects.filter(is_active=True)
+        .filter(Q(role__in=['agent', 'admin']) | Q(is_superuser=True))
+        .distinct()
+    )
 
 
 def notifier(utilisateur, message, lien=''):

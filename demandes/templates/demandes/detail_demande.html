@@ -1,7 +1,7 @@
 {% extends 'demandes/base_demandes.html' %}
 {% load demandes_tags %}
 {% block title %}Demande{% endblock %}
-{% block content %}
+{% block demandes_content %}
 <div class="mb-3">
   <h2 class="mb-1">{{ demande.get_type_document_display }}</h2>
   <span class="badge bg-{{ demande.statut|couleur_statut }} fs-6">{{ demande.get_statut_display }}</span>
@@ -16,12 +16,12 @@
     <dt class="col-sm-4">Délai estimé</dt><dd class="col-sm-8">{{ demande.delai_estime_heures }} h</dd>
     <dt class="col-sm-4">Traitement prévu avant le</dt><dd class="col-sm-8">{{ demande.date_prevue|date:"d/m/Y H:i"|default:"—" }}</dd>
     {% if demande.commentaire_agent %}<dt class="col-sm-4">Observation de l'agent</dt><dd class="col-sm-8">{{ demande.commentaire_agent|linebreaksbr }}</dd>{% endif %}
-    {% if demande.piece_jointe %}<dt class="col-sm-4">Pièce justificative</dt><dd class="col-sm-8"><a href="{{ demande.piece_jointe.url }}" target="_blank">Ouvrir</a></dd>{% endif %}
+    {% if demande.piece_jointe %}<dt class="col-sm-4">Pièce justificative</dt><dd class="col-sm-8"><a href="{% url 'demandes:piece_jointe' demande.pk %}">Télécharger</a></dd>{% endif %}
     <dt class="col-sm-4">Code de vérification</dt><dd class="col-sm-8"><span class="dm-hash">{{ demande.empreinte_verification }}</span></dd>
     {% if demande.empreinte_document %}<dt class="col-sm-4">Empreinte SHA-256</dt><dd class="col-sm-8"><span class="dm-hash">{{ demande.empreinte_document }}</span></dd>{% endif %}
   </dl>
   <div class="mt-4 d-flex flex-wrap gap-2">
-    {% if demande.document_delivre %}<a class="btn btn-success" href="{% url 'demandes:telecharger' demande.pk %}"><i class="bi bi-download"></i> Télécharger le document délivré</a>{% endif %}
+    {% if demande.statut == 'validee' and demande.document_delivre and demande.empreinte_document %}<a class="btn btn-success" href="{% url 'demandes:telecharger' demande.pk %}"><i class="bi bi-download"></i> Télécharger le document délivré</a>{% endif %}
     <a class="btn btn-outline-dark" href="{% url 'demandes:verifier' %}?code={{ demande.empreinte_verification }}"><i class="bi bi-shield-check"></i> Vérifier l'authenticité</a>
     {% if user.est_agent %}
       <a class="btn btn-primary" href="{% url 'demandes:traiter_demande' demande.pk %}">Traiter</a>

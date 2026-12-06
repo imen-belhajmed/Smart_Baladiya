@@ -1,12 +1,23 @@
 {% extends 'base.html' %}
 {% block title %}Connexion{% endblock %}
 {% block content %}
-<h1>Se connecter</h1>
-<div class="card">
-    <form method="post" class="formulaire">
+<section class="auth-layout auth-layout-login">
+  <div class="auth-story">
+    <span class="eyebrow">Heureux de vous revoir</span>
+    <h1>Votre ville,<br><span>à portée de main.</span></h1>
+    <p>Connectez-vous pour retrouver vos services, vos démarches et les actualités de votre commune.</p>
+    <div class="auth-story-mark"><span>SB</span><div><strong>Smart Baladiya</strong><small>La ville, plus proche</small></div></div>
+  </div>
+  <section class="auth-card">
+    <span class="eyebrow eyebrow-dark">Votre espace Smart Baladiya</span>
+    <h2>Content de vous revoir</h2>
+    <p class="auth-intro">Connectez-vous pour accéder à l’espace correspondant à votre rôle.</p>
+    <form method="post" class="formulaire auth-form">
         {% csrf_token %}
         {{ form.as_p }}
-        <button class="btn btn-bleu" type="submit">Se connecter</button>
+        <button class="btn btn-bleu auth-submit" type="submit">Se connecter <span aria-hidden="true">→</span></button>
     </form>
-</div>
+    <p class="auth-switch">Nouveau sur la plateforme ? <a href="{% url 'accounts:register' %}">Créer un compte</a></p>
+  </section>
+</section>
 {% endblock %}

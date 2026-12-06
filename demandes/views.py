@@ -8,6 +8,7 @@ from django.http import FileResponse, Http404
 from django.shortcuts import get_object_or_404, redirect, render
 from django.views.decorators.http import require_POST
 
+from accounts.models import User
 from . import services
 from .forms import DemandeAdministrativeForm, TraitementForm, VerificationForm
 from .models import DemandeAdministrative, Notification
@@ -21,26 +22,39 @@ def _acteur(autorise, message):
         def enveloppe(request, *args, **kwargs):
             if not autorise(request.user):
                 messages.error(request, message)
-                return redirect('demandes:accueil')
+                if request.user.est_agent or request.user.role == User.Role.CITOYEN:
+                    return redirect('demandes:accueil')
+                return redirect('accounts:dashboard')
             return vue(request, *args, **kwargs)
         return enveloppe
     return decorateur
 
 
 agent_requis = _acteur(lambda u: u.est_agent, "Cette page est réservée aux agents municipaux.")
-citoyen_requis = _acteur(lambda u: not u.est_agent, "Cette page est réservée aux citoyens.")
+citoyen_requis = _acteur(
+    lambda u: u.role == User.Role.CITOYEN,
+    "Cette page est réservée aux citoyens.",
+)
+demandes_requises = _acteur(
+    lambda u: u.role == User.Role.CITOYEN or u.est_agent,
+    "Cet espace est réservé aux citoyens et aux agents municipaux.",
+)
 
 
 def _demande_visible(request, pk):
     """Une demande est visible par son propriétaire et par les agents."""
     demande = get_object_or_404(DemandeAdministrative, pk=pk)
-    if demande.citoyen_id != request.user.pk and not request.user.est_agent:
+    est_proprietaire_citoyen = (
+        request.user.role == User.Role.CITOYEN
+        and demande.citoyen_id == request.user.pk
+    )
+    if not est_proprietaire_citoyen and not request.user.est_agent:
         raise PermissionDenied
     return demande
 
 
 # ---------------------------------------------------------------- Accueil (adapté à l'acteur)
-@login_required
+@demandes_requises
 def accueil(request):
     if request.user.est_agent:
         qs = DemandeAdministrative.objects.all()
@@ -140,10 +154,27 @@ def supprimer_demande(request, pk):
 def telecharger_document(request, pk):
     """Téléchargement protégé du document délivré (propriétaire ou agent)."""
     demande = _demande_visible(request, pk)
-    if not demande.document_delivre:
+    if (
+        demande.statut != 'validee'
+        or not demande.document_delivre
+        or not demande.empreinte_document
+    ):
         raise Http404
     return FileResponse(demande.document_delivre.open('rb'), as_attachment=True,
                         filename=demande.document_delivre.name.rsplit('/', 1)[-1])
+
+
+@login_required
+def telecharger_piece_jointe(request, pk):
+    """Téléchargement protégé d'une pièce justificative par son propriétaire ou un agent."""
+    demande = _demande_visible(request, pk)
+    if not demande.piece_jointe:
+        raise Http404
+    return FileResponse(
+        demande.piece_jointe.open('rb'),
+        as_attachment=True,
+        filename=demande.piece_jointe.name.rsplit('/', 1)[-1],
+    )
 
 
 @login_required
@@ -218,8 +249,12 @@ def traiter_demande(request, pk):
     if request.method == 'POST' and form.is_valid():
         demande = form.save(commit=False)
         demande.agent_traitant = request.user
-        if 'document_delivre' in form.changed_data and request.FILES.get('document_delivre'):
-            demande.empreinte_document = services.empreinte_fichier(request.FILES['document_delivre'])
+        if (
+            demande.statut == 'validee'
+            and demande.document_delivre
+            and ('document_delivre' in form.changed_data or not demande.empreinte_document)
+        ):
+            demande.empreinte_document = services.empreinte_fichier(demande.document_delivre)
         demande.save()
         messages.success(request, f'La demande de {demande.citoyen} a été mise à jour. Le citoyen est notifié.')
         return redirect('demandes:tableau_agent')

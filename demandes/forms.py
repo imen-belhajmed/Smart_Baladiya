@@ -23,6 +23,10 @@ class DemandeAdministrativeForm(BootstrapMixin, forms.ModelForm):
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
+        self.fields['piece_jointe'].required = self.instance.pk is None
+        self.fields['piece_jointe'].help_text = (
+            "Joignez les pièces justificatives de votre demande."
+        )
         self._bootstrap()
 
 

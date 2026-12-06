@@ -1,11 +1,14 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64">
-  <defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#0f4c81"/><stop offset="1" stop-color="#1a9e8f"/></linearGradient></defs>
-  <circle cx="32" cy="32" r="30" fill="url(#g)"/>
-  <path d="M14 27 32 15l18 12z" fill="#fff"/>
-  <rect x="17" y="29" width="4" height="13" fill="#fff"/><rect x="26" y="29" width="4" height="13" fill="#fff"/>
-  <rect x="34" y="29" width="4" height="13" fill="#fff"/><rect x="43" y="29" width="4" height="13" fill="#fff"/>
-  <rect x="13" y="43" width="38" height="4" rx="1" fill="#fff"/>
-  <circle cx="32" cy="22" r="2.6" fill="#e70013"/>
-  <path d="M42 50c0 0 8-5 8-11" stroke="#e70013" stroke-width="2.4" fill="none" stroke-linecap="round"/>
-  <circle cx="22" cy="53" r="1.6" fill="#fff"/><circle cx="32" cy="55" r="1.6" fill="#fff"/><circle cx="42" cy="53" r="1.6" fill="#fff"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64" fill="none">
+  <defs>
+    <linearGradient id="smart-baladiya" x1="8" y1="5" x2="56" y2="60" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#477B9B"/>
+      <stop offset="1" stop-color="#203F59"/>
+    </linearGradient>
+  </defs>
+  <rect width="64" height="64" rx="19" fill="url(#smart-baladiya)"/>
+  <path d="M12 27.5 32 14l20 13.5v21a3.5 3.5 0 0 1-3.5 3.5h-33a3.5 3.5 0 0 1-3.5-3.5v-21Z" fill="#fff" fill-opacity=".12"/>
+  <path d="M14 28 32 16l18 12M18 29v19h28V29M14 48h36" stroke="#fff" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M27 48V37a5 5 0 0 1 10 0v11M23 32h2m14 0h2" stroke="#fff" stroke-width="2.4" stroke-linecap="round"/>
+  <circle cx="32" cy="26.5" r="3" fill="#F2C66D"/>
+  <path d="M32 24.7v3.6m-1.8-1.8h3.6" stroke="#203F59" stroke-width="1.2" stroke-linecap="round"/>
 </svg>

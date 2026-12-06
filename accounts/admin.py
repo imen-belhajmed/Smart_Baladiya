@@ -24,3 +24,15 @@ class CustomUserAdmin(UserAdmin):
     add_fieldsets = UserAdmin.add_fieldsets + (
         ('Smart Baladiya', {'fields': ('first_name', 'last_name', 'email', 'role', 'telephone')}),
     )
+
+    def save_model(self, request, obj, form, change):
+        if change:
+            previous_role = (
+                User.objects.filter(pk=obj.pk).values_list("role", flat=True).first()
+            )
+            if previous_role != obj.role:
+                obj.is_staff = (
+                    obj.is_superuser
+                    or obj.role in (User.Role.AGENT, User.Role.ADMIN)
+                )
+        super().save_model(request, obj, form, change)
