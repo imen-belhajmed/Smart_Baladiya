@@ -23,7 +23,7 @@
       {% csrf_token %}
       {{ form.as_p }}
       <div class="signup-notification" id="signup-notification" role="alert" aria-live="assertive" hidden></div>
-      <p class="role-approval-note">Les rôles métiers sont soumis à validation. Votre compte restera citoyen jusqu’à l’approbation de votre demande.</p>
+      <p class="role-info-note">Le rôle choisi est actif dès la création du compte. Le rôle administrateur reste réservé au personnel habilité.</p>
       <button class="btn btn-bleu auth-submit" type="submit">Créer mon compte <span aria-hidden="true">→</span></button>
     </form>
     <p class="auth-switch">Vous avez déjà un compte ? <a href="{% url 'accounts:login' %}">Se connecter</a></p>

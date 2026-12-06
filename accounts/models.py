@@ -25,12 +25,6 @@ class User(AbstractUser):
         choices=Role.choices,
         default=Role.CITOYEN,
     )
-    requested_role = models.CharField(
-        max_length=20,
-        choices=PUBLIC_ROLE_CHOICES,
-        blank=True,
-        verbose_name="Rôle demandé",
-    )
     telephone = models.CharField(max_length=15, blank=True)
 
     @property

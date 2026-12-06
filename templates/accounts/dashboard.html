@@ -10,17 +10,6 @@
   <a class="btn" href="{% url 'accounts:profile' %}">Mon profil <span aria-hidden="true">↗</span></a>
 </section>
 
-{% if user.requested_role %}
-  <aside class="role-request-status" aria-live="polite">
-    <span class="role-request-status-icon" aria-hidden="true">…</span>
-    <div>
-      <strong>Demande de rôle en cours</strong>
-      <p>Votre demande pour le rôle « {{ user.get_requested_role_display }} » attend la validation d’un administrateur. Votre accès reste celui d’un citoyen jusqu’à sa validation.</p>
-    </div>
-    <span class="status-pill">En attente</span>
-  </aside>
-{% endif %}
-
 <section class="workspace-section" aria-labelledby="workspace-services-title">
   <div class="section-heading">
     <div>
@@ -51,10 +40,10 @@
   <section class="workspace-admin-callout">
     <div>
       <span class="eyebrow">Administration des comptes</span>
-      <h2>Demandes de rôle</h2>
-      <p>Consultez les demandes en attente et activez les rôles métiers approuvés.</p>
+      <h2>Comptes et rôles</h2>
+      <p>Consultez les comptes de la plateforme et leurs rôles actifs.</p>
     </div>
-    <a class="btn btn-hero" href="{% url 'accounts:role-management' %}">Gérer les rôles <span aria-hidden="true">→</span></a>
+    <a class="btn btn-hero" href="{% url 'accounts:role-management' %}">Voir les comptes <span aria-hidden="true">→</span></a>
   </section>
 {% endif %}
 {% endblock %}

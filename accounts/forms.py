@@ -30,8 +30,8 @@ class RegistrationForm(UserCreationForm):
             attrs={"autocomplete": "tel", "inputmode": "tel"}
         ),
     )
-    requested_role = forms.ChoiceField(
-        label="Rôle souhaité",
+    role = forms.ChoiceField(
+        label="Rôle",
         choices=get_user_model().PUBLIC_ROLE_CHOICES,
         initial=get_user_model().Role.CITOYEN,
         required=False,
@@ -45,8 +45,21 @@ class RegistrationForm(UserCreationForm):
             "last_name",
             "email",
             "telephone",
-            "requested_role",
+            "role",
         )
+
+    def __init__(self, *args, **kwargs):
+        if args and args[0] is not None:
+            data = args[0].copy()
+            if not data.get("role") and data.get("requested_role"):
+                data["role"] = data["requested_role"]
+            args = (data, *args[1:])
+        elif kwargs.get("data") is not None:
+            data = kwargs["data"].copy()
+            if not data.get("role") and data.get("requested_role"):
+                data["role"] = data["requested_role"]
+            kwargs["data"] = data
+        super().__init__(*args, **kwargs)
 
     def clean_email(self):
         email = self.cleaned_data.get("email", "").strip()
@@ -60,16 +73,7 @@ class RegistrationForm(UserCreationForm):
         user.last_name = self.cleaned_data["last_name"].strip()
         user.email = self.cleaned_data["email"].strip()
         user.telephone = self.cleaned_data.get("telephone", "").strip()
-        user.role = get_user_model().Role.CITOYEN
-        requested_role = (
-            self.cleaned_data.get("requested_role")
-            or get_user_model().Role.CITOYEN
-        )
-        user.requested_role = (
-            requested_role
-            if requested_role != get_user_model().Role.CITOYEN
-            else ""
-        )
+        user.role = self.cleaned_data.get("role") or get_user_model().Role.CITOYEN
         if commit:
             user.save()
         return user

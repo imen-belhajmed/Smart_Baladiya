@@ -154,10 +154,27 @@ def supprimer_demande(request, pk):
 def telecharger_document(request, pk):
     """Téléchargement protégé du document délivré (propriétaire ou agent)."""
     demande = _demande_visible(request, pk)
-    if not demande.document_delivre:
+    if (
+        demande.statut != 'validee'
+        or not demande.document_delivre
+        or not demande.empreinte_document
+    ):
         raise Http404
     return FileResponse(demande.document_delivre.open('rb'), as_attachment=True,
                         filename=demande.document_delivre.name.rsplit('/', 1)[-1])
+
+
+@login_required
+def telecharger_piece_jointe(request, pk):
+    """Téléchargement protégé d'une pièce justificative par son propriétaire ou un agent."""
+    demande = _demande_visible(request, pk)
+    if not demande.piece_jointe:
+        raise Http404
+    return FileResponse(
+        demande.piece_jointe.open('rb'),
+        as_attachment=True,
+        filename=demande.piece_jointe.name.rsplit('/', 1)[-1],
+    )
 
 
 @login_required
@@ -232,8 +249,12 @@ def traiter_demande(request, pk):
     if request.method == 'POST' and form.is_valid():
         demande = form.save(commit=False)
         demande.agent_traitant = request.user
-        if 'document_delivre' in form.changed_data and request.FILES.get('document_delivre'):
-            demande.empreinte_document = services.empreinte_fichier(request.FILES['document_delivre'])
+        if (
+            demande.statut == 'validee'
+            and demande.document_delivre
+            and ('document_delivre' in form.changed_data or not demande.empreinte_document)
+        ):
+            demande.empreinte_document = services.empreinte_fichier(demande.document_delivre)
         demande.save()
         messages.success(request, f'La demande de {demande.citoyen} a été mise à jour. Le citoyen est notifié.')
         return redirect('demandes:tableau_agent')

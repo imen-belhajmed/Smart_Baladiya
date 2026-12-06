@@ -22,9 +22,6 @@
     <dt>E-mail</dt><dd>{{ profile.email|default:"-" }}</dd>
     <dt>Téléphone</dt><dd>{{ profile.telephone|default:"-" }}</dd>
     <dt>Rôle</dt><dd>{{ profile.get_role_display }}</dd>
-    {% if is_owner and profile.requested_role %}
-      <dt>Demande en cours</dt><dd>{{ profile.get_requested_role_display }} · En attente de validation</dd>
-    {% endif %}
     <dt>Inscrit depuis</dt><dd>{{ profile.date_joined|date:"d/m/Y" }}</dd>
   </dl>
 </section>

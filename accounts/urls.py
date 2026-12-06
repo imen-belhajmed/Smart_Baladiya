@@ -14,11 +14,6 @@ urlpatterns = [
     path('inscription/', views.SignUpView.as_view(), name='signup'),
     path('espace/', views.dashboard, name='dashboard'),
     path('gestion-roles/', views.role_management, name='role-management'),
-    path(
-        'gestion-roles/<int:user_id>/',
-        views.review_role_request,
-        name='review-role-request',
-    ),
     path('profil/', views.profile, name='profile'),
     path('profil/modifier/', views.profile_edit, name='profile-edit'),
     path('profil/modifier/', views.profile_edit, name='profile-update'),

@@ -7,7 +7,7 @@
     <dt class="col-sm-4">Document</dt><dd class="col-sm-8">{{ demande.get_type_document_display }}</dd>
     <dt class="col-sm-4">Motif</dt><dd class="col-sm-8">{{ demande.motif|default:"Aucun" }}</dd>
     <dt class="col-sm-4">Prévu avant le</dt><dd class="col-sm-8">{{ demande.date_prevue|date:"d/m/Y H:i" }}{% if demande.en_retard %} <span class="badge bg-danger">En retard</span>{% endif %}</dd>
-    {% if demande.piece_jointe %}<dt class="col-sm-4">Pièce justificative</dt><dd class="col-sm-8"><a href="{{ demande.piece_jointe.url }}" target="_blank">Ouvrir</a></dd>{% endif %}
+    {% if demande.piece_jointe %}<dt class="col-sm-4">Pièce justificative</dt><dd class="col-sm-8"><a href="{% url 'demandes:piece_jointe' demande.pk %}">Télécharger</a></dd>{% endif %}
   </dl>
   <form method="post" enctype="multipart/form-data">{% csrf_token %}
     {% include 'demandes/_champs.html' %}

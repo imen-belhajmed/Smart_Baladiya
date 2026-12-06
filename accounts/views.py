@@ -2,11 +2,9 @@ from django.contrib import messages
 from django.contrib.auth import get_user_model, login
 from django.contrib.auth.decorators import login_required, user_passes_test
 from django.contrib.auth.views import LoginView
-from django.core.exceptions import PermissionDenied
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse_lazy
 from django.views.generic import CreateView
-from django.views.decorators.http import require_POST
 
 from .forms import MemberProfileForm, RegistrationForm, UserProfileForm
 from .navigation import module_cards_for
@@ -40,24 +38,19 @@ class SignUpView(CreateView):
 
     def get_initial(self):
         initial = super().get_initial()
-        requested_role = self.request.GET.get("requested_role")
+        selected_role = self.request.GET.get("role") or self.request.GET.get("requested_role")
         allowed_roles = dict(get_user_model().PUBLIC_ROLE_CHOICES)
-        if requested_role in allowed_roles:
-            initial["requested_role"] = requested_role
+        if selected_role in allowed_roles:
+            initial["role"] = selected_role
         return initial
 
     def form_valid(self, form):
         response = super().form_valid(form)
         login(self.request, self.object)
-        if self.object.requested_role:
-            messages.success(
-                self.request,
-                "Votre compte citoyen a été créé. Votre demande de rôle "
-                f"« {self.object.get_requested_role_display()} » sera examinée "
-                "par un administrateur.",
-            )
-        else:
-            messages.success(self.request, "Votre compte a été créé.")
+        messages.success(
+            self.request,
+            f"Votre compte « {self.object.get_role_display()} » a été créé et activé.",
+        )
         return response
 
 
@@ -85,58 +78,15 @@ def _can_manage_roles(user):
 def role_management(request):
     user_model = get_user_model()
     accounts = user_model.objects.order_by("username")
-    pending_requests = accounts.exclude(requested_role="")
     if not request.user.is_superuser:
         accounts = accounts.exclude(is_superuser=True).exclude(role=user_model.Role.ADMIN)
-        pending_requests = pending_requests.exclude(is_superuser=True).exclude(
-            role=user_model.Role.ADMIN
-        )
     return render(
         request,
         "accounts/role_management.html",
         {
             "accounts": accounts,
-            "pending_requests": pending_requests,
-            "pending_count": pending_requests.count(),
         },
     )
-
-
-@user_passes_test(_can_manage_roles, login_url="accounts:login")
-@require_POST
-def review_role_request(request, user_id):
-    user_model = get_user_model()
-    account = get_object_or_404(user_model, pk=user_id)
-    if (
-        account.is_superuser or account.role == user_model.Role.ADMIN
-    ) and not request.user.is_superuser:
-        raise PermissionDenied
-
-    action = request.POST.get("action")
-    if not account.requested_role:
-        messages.error(request, "Cette demande de rôle a déjà été traitée.")
-    elif action == "approve":
-        if account.requested_role not in dict(user_model.PUBLIC_ROLE_CHOICES):
-            messages.error(request, "Le rôle demandé n’est pas reconnu.")
-        else:
-            account.role = account.requested_role
-            account.requested_role = ""
-            account.is_staff = (
-                account.is_superuser
-                or account.role in (user_model.Role.AGENT, user_model.Role.ADMIN)
-            )
-            account.save(update_fields={"role", "requested_role", "is_staff"})
-            messages.success(
-                request,
-                f"Le rôle « {account.get_role_display()} » a été attribué à {account.username}.",
-            )
-    elif action == "reject":
-        account.requested_role = ""
-        account.save(update_fields={"requested_role"})
-        messages.success(request, f"La demande de rôle de {account.username} a été refusée.")
-    else:
-        messages.error(request, "Action de validation inconnue.")
-    return redirect("accounts:role-management")
 
 
 @login_required

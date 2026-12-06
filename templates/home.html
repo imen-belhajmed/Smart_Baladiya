@@ -37,21 +37,21 @@
     {% if user.is_authenticated %}
         <div class="role-signed-in">
             <span class="role-signed-icon" aria-hidden="true">✓</span>
-            <div><strong>Vous êtes connecté en tant que {{ user.get_role_display }}.</strong><p>Accédez à votre profil pour consulter vos informations et vos demandes de rôle.</p></div>
+            <div><strong>Vous êtes connecté en tant que {{ user.get_role_display }}.</strong><p>Accédez à votre profil pour consulter vos informations.</p></div>
             <a class="btn btn-bleu" href="{% url 'accounts:dashboard' %}">Mon espace <span aria-hidden="true">→</span></a>
         </div>
     {% else %}
         <form class="role-picker" action="{% url 'accounts:register' %}" method="get">
             <label for="home-role">Je souhaite rejoindre la plateforme en tant que</label>
             <div class="role-picker-controls">
-                <select id="home-role" name="requested_role">
+                <select id="home-role" name="role">
                     {% for value, label in role_choices %}
                         <option value="{{ value }}">{{ label }}</option>
                     {% endfor %}
                 </select>
                 <button class="btn btn-bleu" type="submit">Continuer <span aria-hidden="true">→</span></button>
             </div>
-            <p class="role-note">Les rôles métiers sont activés après validation par un administrateur. Le rôle administrateur est réservé au personnel habilité.</p>
+            <p class="role-note">Le rôle choisi est actif dès la création du compte. Le rôle administrateur reste réservé au personnel habilité.</p>
         </form>
     {% endif %}
 </section>
@@ -67,7 +67,7 @@
 </section>
 
 <section class="home-bottom-cta">
-    <div><span class="eyebrow">Prêt à commencer ?</span><h2>Votre commune est à vos côtés.</h2><p>Créez votre compte, puis demandez l’activation du rôle qui correspond à votre activité.</p></div>
+    <div><span class="eyebrow">Prêt à commencer ?</span><h2>Votre commune est à vos côtés.</h2><p>Créez votre compte et choisissez le rôle qui correspond à votre activité.</p></div>
     {% if user.is_authenticated %}
         <a class="btn btn-hero" href="{% url 'accounts:dashboard' %}">Voir mon espace <span aria-hidden="true">→</span></a>
     {% else %}
