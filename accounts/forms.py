@@ -1,9 +1,11 @@
+from decimal import Decimal, InvalidOperation
 from django import forms
 from django.contrib.auth import get_user_model
 from django.contrib.auth.forms import UserCreationForm
 from django.core.validators import RegexValidator
 
 from Forum_Events.models import MemberProfile
+from actualites.alert_types import CHOIX_ZONES
 
 
 telephone_validator = RegexValidator(
@@ -80,9 +82,41 @@ class RegistrationForm(UserCreationForm):
 
 
 class UserProfileForm(forms.ModelForm):
+    zone_residence = forms.ChoiceField(
+        label="Quartier / Zone de résidence",
+        choices=[('', '— Non renseignée —'), *CHOIX_ZONES],
+        required=False,
+    )
+
     class Meta:
         model = get_user_model()
-        fields = ("username", "first_name", "last_name", "email", "telephone")
+        fields = (
+            "username",
+            "first_name",
+            "last_name",
+            "email",
+            "telephone",
+            "zone_residence",
+            "latitude",
+            "longitude",
+        )
+        widgets = {
+            "latitude": forms.NumberInput(attrs={"step": "any", "placeholder": "Ex : 36.806500"}),
+            "longitude": forms.NumberInput(attrs={"step": "any", "placeholder": "Ex : 10.181500"}),
+        }
+        help_texts = {
+            "zone_residence": "Permet de recevoir uniquement les alertes ciblées sur votre secteur.",
+            "latitude": "Optionnel : affinez votre position GPS pour les alertes par rayon.",
+            "longitude": "Optionnel : doit être indiqué avec la latitude.",
+        }
+
+    def clean(self):
+        cleaned = super().clean()
+        lat = cleaned.get("latitude")
+        lng = cleaned.get("longitude")
+        if (lat is None) != (lng is None):
+            self.add_error("latitude", "Indiquez à la fois la latitude et la longitude.")
+        return cleaned
 
     def clean_email(self):
         email = self.cleaned_data["email"].strip()

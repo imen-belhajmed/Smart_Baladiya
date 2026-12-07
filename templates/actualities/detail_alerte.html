@@ -1,4 +1,5 @@
 {% extends 'base.html' %}
+{% load static l10n %}
 
 {% block title %}{{ alerte.titre }} - Smart Baladiya{% endblock %}
 
@@ -7,69 +8,201 @@
     <div>
         <div style="display: flex; align-items: center; gap: 0.7rem; margin-bottom: 0.5rem; flex-wrap: wrap;">
             <span class="badge {{ alerte.badge_classe }}">{{ alerte.get_niveau_urgence_display }}</span>
-            {% if alerte.est_expiree %}
-                <span class="badge badge-expiree">Alerte expirée</span>
+            {% if alerte.type_alerte %}
+            <span class="badge badge-type">{% if alerte.icone_type %}{{ alerte.icone_type }} {% endif %}{{ alerte.libelle_type }}</span>
+            {% endif %}
+            {% if alerte.est_ciblee %}
+            <span class="badge badge-zone-ciblee">🎯 {{ alerte.libelle_zone }} &bull; {{ alerte.rayon_km }} km</span>
             {% else %}
-                <span class="badge badge-validee">Alerte en cours</span>
+            <span class="badge badge-commune">🌍 Toute la commune</span>
+            {% endif %}
+            {% if fiche_resume.est_long %}
+            <span class="resume-auto-badge">✨ Version courte disponible</span>
+            {% endif %}
+            {% if alerte.est_expiree %}
+            <span class="badge badge-expiree">Alerte expirée</span>
+            {% else %}
+            <span class="badge badge-validee">Alerte en cours</span>
             {% endif %}
         </div>
         <h1 style="margin: 0 0 0.5rem 0;">{{ alerte.titre }}</h1>
         <p class="sous-titre">
             Publié le {{ alerte.date_publication|date:"d F Y à H:i" }} par <strong>{{ alerte.auteur.get_full_name|default:alerte.auteur.username }}</strong>
             {% if alerte.auteur.get_role_display %}
-                ({{ alerte.auteur.get_role_display }})
+            ({{ alerte.auteur.get_role_display }})
             {% endif %}
             {% if alerte.date_mise_a_jour and alerte.date_mise_a_jour|date:"U" != alerte.date_publication|date:"U" %}
-                &bull; <span style="color: var(--bleu); font-weight: 600;">Mis à jour le {{ alerte.date_mise_a_jour|date:"d F Y à H:i" }}</span>
+            &bull; <span style="color: var(--bleu); font-weight: 600;">Mis à jour le {{ alerte.date_mise_a_jour|date:"d F Y à H:i" }}</span>
             {% endif %}
         </p>
     </div>
     <div style="display: flex; gap: 0.5rem; align-items: center; flex-wrap: wrap;">
         <a href="{% url 'actualites:list' %}" class="btn">← Retour au fil d'actualités</a>
         {% if user.is_authenticated and user.est_agent or user.is_staff %}
-            <a href="{% url 'actualites:modifier_alerte' alerte.pk %}" class="btn btn-bleu btn-petit">✏️ Modifier</a>
-            <a href="{% url 'actualites:supprimer_alerte' alerte.pk %}" class="btn btn-rouge btn-petit">🗑️ Supprimer</a>
-            <a href="{% url 'actualites:creer_alerte' %}" class="btn btn-petit">+ Nouvelle alerte</a>
+        <a href="{% url 'actualites:modifier_alerte' alerte.pk %}" class="btn btn-bleu btn-petit">✏️ Modifier</a>
+        <a href="{% url 'actualites:supprimer_alerte' alerte.pk %}" class="btn btn-rouge btn-petit">🗑️ Supprimer</a>
+        <a href="{% url 'actualites:creer_alerte' %}" class="btn btn-petit">+ Nouvelle alerte</a>
         {% endif %}
     </div>
 </div>
 
 <article class="card card-alerte urgence-{{ alerte.niveau_urgence }}" style="padding: 2rem;">
+    {% if alerte.est_ciblee %}
+    <div class="alerte-zone-statut {% if concerne_resident %}est-concerne{% else %}est-hors-zone{% endif %}">
+        {% if concerne_resident %}
+            ✅ Diffusion ciblée : vous êtes dans le périmètre impacté (« {{ alerte.libelle_zone }} », rayon {{ alerte.rayon_km }} km{% if distance_resident_km != None %}, à {{ distance_resident_km|floatformat:1 }} km{% endif %}).
+        {% elif resident_localisation.configuree %}
+            ℹ️ Alerte ciblée sur « {{ alerte.libelle_zone }} » (rayon {{ alerte.rayon_km }} km{% if distance_resident_km != None %}, à {{ distance_resident_km|floatformat:1 }} km de votre secteur{% endif %}).
+        {% else %}
+            🎯 Alerte ciblée sur « {{ alerte.libelle_zone }} » (rayon {{ alerte.rayon_km }} km). Définissez votre secteur sur le fil d'actualités pour recevoir uniquement vos alertes.
+        {% endif %}
+    </div>
+    {% endif %}
+
+    {% if fiche_resume.est_long %}
+    <div id="barre-bascule-lecture" class="lecture-mode-bar" aria-label="Mode de lecture du communiqué">
+        <div class="lecture-mode-info">
+            <span class="resume-auto-badge">✨ Résumé automatique</span>
+            <span>
+                <strong>−{{ fiche_resume.stats.reduction_pct }} %</strong> de texte &bull;
+                {{ fiche_resume.stats.temps_lecture_resume_sec }} s en version courte au lieu de {{ fiche_resume.stats.temps_lecture_complet_sec }} s
+            </span>
+        </div>
+        <div class="lecture-mode-tabs" role="tablist" aria-label="Choisir la version affichée">
+            <a href="?mode=court" data-mode="court" role="tab"
+               aria-selected="{% if mode_lecture == 'court' %}true{% else %}false{% endif %}"
+               class="lecture-tab {% if mode_lecture == 'court' %}is-active{% endif %}">
+                ⚡ Version courte
+            </a>
+            <a href="?mode=complet" data-mode="complet" role="tab"
+               aria-selected="{% if mode_lecture == 'complet' %}true{% else %}false{% endif %}"
+               class="lecture-tab {% if mode_lecture == 'complet' %}is-active{% endif %}">
+                📄 Communiqué complet
+            </a>
+        </div>
+    </div>
+
+    <section id="bloc-resume-court" class="resume-essentiel-card" {% if mode_lecture != 'court' %}hidden{% endif %}>
+        <div class="resume-essentiel-head">
+            <h2 class="resume-essentiel-titre">✨ L'essentiel du communiqué</h2>
+            <div class="resume-essentiel-badges">
+                <span class="resume-auto-badge est-stat">−{{ fiche_resume.stats.reduction_pct }} % de lecture</span>
+                <span class="resume-auto-badge est-info">Gain estimé : {{ fiche_resume.stats.gain_temps_sec }} s</span>
+            </div>
+        </div>
+
+        {% if fiche_resume.points_cles or fiche_resume.a_position %}
+        <div class="resume-points-cles">
+            {% if fiche_resume.type_libelle %}
+            <span class="resume-point-cle"><span>Type :</span> <strong>{% if fiche_resume.type_icone %}{{ fiche_resume.type_icone }} {% endif %}{{ fiche_resume.type_libelle }}</strong></span>
+            {% endif %}
+            {% if fiche_resume.niveau_urgence_label %}
+            <span class="resume-point-cle"><span>Urgence :</span> <strong>{{ fiche_resume.niveau_urgence_label }}</strong></span>
+            {% endif %}
+            {% for point in fiche_resume.points_cles %}
+            <span class="resume-point-cle"><span>{{ point.label }} :</span> <strong>{{ point.valeur }}</strong></span>
+            {% endfor %}
+            {% if fiche_resume.a_position %}
+            <span class="resume-point-cle"><span>📍 Position :</span> <strong>{{ fiche_resume.position_texte }}</strong></span>
+            {% endif %}
+        </div>
+        {% endif %}
+
+        <p class="resume-essentiel-texte">{{ fiche_resume.resume_texte }}</p>
+
+        <div class="resume-stats-footer">
+            <div class="resume-stats-meta">
+                <span>{{ fiche_resume.stats.mots_resume }} mots sélectionnés au lieu de {{ fiche_resume.stats.mots_complet }} mots</span>
+                <a href="?mode=complet" data-basculer-complet class="btn btn-petit">
+                    📄 Lire le communiqué complet →
+                </a>
+            </div>
+            <div class="resume-progress" aria-hidden="true">
+                <div class="resume-progress-bar" style="width: {{ fiche_resume.stats.reduction_pct }}%;"></div>
+            </div>
+        </div>
+    </section>
+    {% endif %}
+
+    {% if alerte.lignes_attributs or alerte.a_position %}
+    <section class="fiche-alerte">
+        {% if alerte.lignes_attributs %}
+        <h2>Caractéristiques</h2>
+        <div class="grille-caracteristiques">
+            {% for ligne in alerte.lignes_attributs %}
+            <div class="carte-caracteristique">
+                <span>{{ ligne.label }}</span>
+                <strong>{{ ligne.valeur }}</strong>
+            </div>
+            {% endfor %}
+        </div>
+        {% endif %}
+        {% if alerte.a_position %}
+        <h2>{% if alerte.est_ciblee %}Périmètre géographique ciblé{% else %}Emplacement{% endif %}</h2>
+        <p class="position-texte">
+            {{ alerte.latitude|unlocalize }}, {{ alerte.longitude|unlocalize }}
+            {% if alerte.est_ciblee %}
+                &bull; <strong>Rayon d'impact : {{ alerte.rayon_km }} km</strong> ({{ alerte.libelle_zone }})
+            {% endif %}
+        </p>
+        <div id="carte-detail-alerte"
+            data-lat="{{ alerte.latitude|unlocalize }}"
+            data-lng="{{ alerte.longitude|unlocalize }}"
+            data-ciblee="{% if alerte.est_ciblee %}1{% else %}0{% endif %}"
+            data-rayon-m="{{ alerte.rayon_metres }}"></div>
+        <p>
+            <a href="https://www.openstreetmap.org/?mlat={{ alerte.latitude|unlocalize }}&amp;mlon={{ alerte.longitude|unlocalize }}#map=16/{{ alerte.latitude|unlocalize }}/{{ alerte.longitude|unlocalize }}"
+                target="_blank" rel="noopener">
+                Ouvrir dans OpenStreetMap
+            </a>
+        </p>
+        {% endif %}
+    </section>
+    {% endif %}
+
     {# Contenu textuel complet #}
-    <div style="font-size: 1.1rem; line-height: 1.8; color: var(--texte); white-space: pre-line; margin-bottom: 2rem;">
-        {{ alerte.contenu }}
+    <div id="bloc-contenu-complet" class="bloc-texte-complet" {% if fiche_resume.est_long and mode_lecture == 'court' %}hidden{% endif %}>
+        {% if fiche_resume.est_long %}
+        <div class="bloc-texte-complet-entete">
+            <span>📄 Texte officiel intégral ({{ fiche_resume.stats.mots_complet }} mots)</span>
+            <a href="?mode=court" data-basculer-court style="font-size: 0.82rem; font-weight: 700; text-transform: none; letter-spacing: 0;">
+                ⚡ Revenir à L'essentiel
+            </a>
+        </div>
+        {% endif %}
+        <div style="font-size: 1.08rem; line-height: 1.8; color: var(--texte); white-space: pre-line;">{{ alerte.contenu }}</div>
     </div>
 
     {# Section de téléchargement de pièce jointe #}
     {% if alerte.piece_jointe %}
-        <section class="piece-jointe-box">
-            <div style="display: flex; justify-content: space-between; align-items: center; gap: 1rem; flex-wrap: wrap;">
-                <div style="display: flex; align-items: center; gap: 0.8rem;">
-                    <span style="font-size: 2rem;">📎</span>
-                    <div>
-                        <strong style="display: block; font-size: 1rem;">Document officiel joint</strong>
-                        <span style="font-size: 0.88rem; color: var(--gris);">
-                            Format : {{ alerte.extension_piece_jointe }} &bull; Fichier : {{ alerte.piece_jointe.name|cut:"alertes/pieces_jointes/" }}
-                        </span>
-                    </div>
-                </div>
+    <section class="piece-jointe-box">
+        <div style="display: flex; justify-content: space-between; align-items: center; gap: 1rem; flex-wrap: wrap;">
+            <div style="display: flex; align-items: center; gap: 0.8rem;">
+                <span style="font-size: 2rem;">📎</span>
                 <div>
-                    <a href="{{ alerte.piece_jointe.url }}" class="btn btn-bleu" target="_blank" download>
-                        📥 Télécharger le document joint
-                    </a>
+                    <strong style="display: block; font-size: 1rem;">Document officiel joint</strong>
+                    <span style="font-size: 0.88rem; color: var(--gris);">
+                        Format : {{ alerte.extension_piece_jointe }} &bull; Fichier : {{ alerte.piece_jointe.name|cut:"alertes/pieces_jointes/" }}
+                    </span>
                 </div>
             </div>
+            <div>
+                <a href="{{ alerte.piece_jointe.url }}" class="btn btn-bleu" target="_blank" download>
+                    📥 Télécharger le document joint
+                </a>
+            </div>
+        </div>
 
-            {# Aperçu si la pièce jointe est une image #}
-            {% if alerte.est_image_piece_jointe %}
-                <div class="piece-jointe-preview">
-                    <p style="font-size: 0.85rem; color: var(--gris); margin: 0.8rem 0 0.3rem;">Aperçu du visuel joint :</p>
-                    <a href="{{ alerte.piece_jointe.url }}" target="_blank" title="Cliquez pour agrandir">
-                        <img src="{{ alerte.piece_jointe.url }}" alt="Pièce jointe : {{ alerte.titre }}">
-                    </a>
-                </div>
-            {% endif %}
-        </section>
+        {# Aperçu si la pièce jointe est une image #}
+        {% if alerte.est_image_piece_jointe %}
+        <div class="piece-jointe-preview">
+            <p style="font-size: 0.85rem; color: var(--gris); margin: 0.8rem 0 0.3rem;">Aperçu du visuel joint :</p>
+            <a href="{{ alerte.piece_jointe.url }}" target="_blank" title="Cliquez pour agrandir">
+                <img src="{{ alerte.piece_jointe.url }}" alt="Pièce jointe : {{ alerte.titre }}">
+            </a>
+        </div>
+        {% endif %}
+    </section>
     {% endif %}
 
     <hr style="border: 0; border-top: 1px solid var(--bord); margin: 1.8rem 0;">
@@ -79,9 +212,9 @@
         <dt>Échéance de l'alerte :</dt>
         <dd>
             {% if alerte.est_expiree %}
-                <span style="color: var(--rouge); font-weight: 600;">Expirée le {{ alerte.date_expiration|date:"d/m/Y à H:i" }}</span>
+            <span style="color: var(--rouge); font-weight: 600;">Expirée le {{ alerte.date_expiration|date:"d/m/Y à H:i" }}</span>
             {% else %}
-                <span style="color: var(--vert); font-weight: 600;">Valide jusqu'au {{ alerte.date_expiration|date:"d/m/Y à H:i" }}</span>
+            <span style="color: var(--vert); font-weight: 600;">Valide jusqu'au {{ alerte.date_expiration|date:"d/m/Y à H:i" }}</span>
             {% endif %}
         </dd>
 
@@ -92,4 +225,85 @@
         <dd>{{ alerte.date_mise_a_jour|date:"d/m/Y à H:i" }}</dd>
     </dl>
 </article>
+{% if fiche_resume.est_long %}
+<script>
+(function () {
+    const blocCourt = document.getElementById('bloc-resume-court');
+    const blocComplet = document.getElementById('bloc-contenu-complet');
+    const onglets = document.querySelectorAll('#barre-bascule-lecture [data-mode]');
+    const versComplet = document.querySelector('[data-basculer-complet]');
+    const versCourt = document.querySelector('[data-basculer-court]');
+    if (!blocCourt || !blocComplet || !onglets.length) return;
+
+    function activerMode(mode) {
+        const estCourt = mode === 'court';
+        blocCourt.hidden = !estCourt;
+        blocComplet.hidden = estCourt;
+        onglets.forEach(function (tab) {
+            const actif = tab.dataset.mode === mode;
+            tab.classList.toggle('is-active', actif);
+            tab.setAttribute('aria-selected', actif ? 'true' : 'false');
+        });
+        if (window.history && window.history.replaceState) {
+            const url = new URL(window.location.href);
+            url.searchParams.set('mode', mode);
+            window.history.replaceState({}, '', url.toString());
+        }
+    }
+
+    onglets.forEach(function (tab) {
+        tab.addEventListener('click', function (e) {
+            e.preventDefault();
+            activerMode(tab.dataset.mode);
+        });
+    });
+    if (versComplet) {
+        versComplet.addEventListener('click', function (e) {
+            e.preventDefault();
+            activerMode('complet');
+        });
+    }
+    if (versCourt) {
+        versCourt.addEventListener('click', function (e) {
+            e.preventDefault();
+            activerMode('court');
+        });
+    }
+})();
+</script>
+{% endif %}
+{% if alerte.a_position %}
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script src="{% static 'js/actualites_carte.js' %}?v=20261207-osmfr"></script>
+<script>
+(function () {
+    const zone = document.getElementById('carte-detail-alerte');
+    if (!zone || typeof L === 'undefined') return;
+    const lat = parseFloat(zone.dataset.lat);
+    const lng = parseFloat(zone.dataset.lng);
+    if (!Number.isFinite(lat) || !Number.isFinite(lng)) return;
+    const carte = L.map(zone).setView([lat, lng], 15);
+    if (window.SmartBaladiyaCarte) {
+        window.SmartBaladiyaCarte.attacherTuiles(carte);
+    }
+    L.circleMarker([lat, lng], {
+        radius: 11, color: '#ffffff', weight: 3, fillColor: '#b3372b', fillOpacity: 1,
+    }).addTo(carte);
+    if (zone.dataset.ciblee === '1') {
+        const rayonM = parseFloat(zone.dataset.rayonM || '2000');
+        if (Number.isFinite(rayonM) && rayonM > 0) {
+            const cercle = L.circle([lat, lng], {
+                radius: rayonM,
+                color: '#b3372b',
+                weight: 2,
+                fillColor: '#b3372b',
+                fillOpacity: 0.14,
+            }).addTo(carte);
+            carte.fitBounds(cercle.getBounds(), {padding: [20, 20]});
+        }
+    }
+})();
+</script>
+{% endif %}
 {% endblock %}

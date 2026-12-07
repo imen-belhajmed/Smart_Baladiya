@@ -9,7 +9,7 @@
     <meta name="description" content="Smart Baladiya, les services de votre commune accessibles simplement en ligne.">
     <link rel="icon" type="image/svg+xml" href="{% static 'demandes/logo.svg' %}">
     <title>{% block title %}Smart Baladiya{% endblock %} - Smart Baladiya</title>
-    <link rel="stylesheet" href="{% static 'css/style.css' %}?v=20261206-notifications">
+    <link rel="stylesheet" href="{% static 'css/style.css' %}?v=20261207-ciblage-zone">
 </head>
 <body{% if request.resolver_match.url_name == 'home' %} class="home-page"{% endif %}>
 <a class="skip-link" href="#contenu">Aller au contenu</a>
@@ -59,16 +59,42 @@
         <div class="bandeau-contenu">
             <span class="bandeau-icone">⚠️</span>
             <div class="bandeau-texte">
-                <strong>ALERTE URGENTE ({{ alerte_urgente_bandeau.get_niveau_urgence_display }}) : {{ alerte_urgente_bandeau.titre }}</strong>
-                <span>{{ alerte_urgente_bandeau.contenu|truncatewords:24 }}</span>
+                <strong>
+                    ALERTE URGENTE ({{ alerte_urgente_bandeau.get_niveau_urgence_display }}) :
+                    {% if alerte_urgente_bandeau.type_alerte %}{{ alerte_urgente_bandeau.icone_type }} {{ alerte_urgente_bandeau.libelle_type }} — {% endif %}
+                    {{ alerte_urgente_bandeau.titre }}
+                </strong>
+                <span>
+                    {% if alerte_urgente_bandeau.est_ciblee %}
+                        <span class="badge badge-zone-ciblee" style="margin-right: 0.35rem;">🎯 {{ alerte_urgente_bandeau.libelle_zone }}{% if alerte_urgente_distance_km != None %} ({{ alerte_urgente_distance_km|floatformat:1 }} km){% endif %}</span>
+                    {% endif %}
+                    {% if alerte_urgente_bandeau.est_long_communique %}
+                        <strong>L'essentiel :</strong> {{ alerte_urgente_bandeau.resume_court }}
+                    {% else %}
+                        {{ alerte_urgente_bandeau.contenu|truncatewords:24 }}
+                    {% endif %}
+                </span>
             </div>
         </div>
         <div>
-            <a href="{% url 'actualites:detail_alerte' alerte_urgente_bandeau.pk %}" class="btn btn-petit" style="background:#fff; color:#900C19; border-color:#fff; font-weight:700;">
+            <a href="{% url 'actualites:detail_alerte' alerte_urgente_bandeau.pk %}{% if alerte_urgente_bandeau.est_long_communique %}?mode=court{% endif %}" class="btn btn-petit" style="background:#fff; color:#900C19; border-color:#fff; font-weight:700;">
                 Consulter l'alerte →
             </a>
         </div>
     </aside>
+{% endif %}
+
+{% if alertes_zone_resident %}
+    <div class="bandeau-zone-resident" id="bandeau-zone-resident" role="region" aria-label="Alertes ciblées de votre secteur">
+        <span>
+            🎯 <strong>Votre secteur ({{ resident_localisation.zone_label|default:"Position GPS" }}) :</strong>
+            {{ alertes_zone_resident|length }} alerte{{ alertes_zone_resident|length|pluralize:"s" }} ciblée{{ alertes_zone_resident|length|pluralize:"s" }} active{{ alertes_zone_resident|length|pluralize:"s" }} —
+            {% for entree in alertes_zone_resident|slice:":2" %}
+                <a href="{% url 'actualites:detail_alerte' entree.alerte.pk %}">{{ entree.alerte.titre }}</a>{% if entree.distance_km != None %} ({{ entree.distance_km|floatformat:1 }} km){% endif %}{% if not forloop.last %}, {% endif %}
+            {% endfor %}
+        </span>
+        <a href="{% url 'actualites:list' %}?portee=zone" class="btn btn-petit">Voir mon secteur →</a>
+    </div>
 {% endif %}
 
 <main class="container" id="contenu">
