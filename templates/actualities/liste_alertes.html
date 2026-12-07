@@ -24,8 +24,11 @@
             <div style="display: flex; align-items: center; gap: 0.8rem;">
                 <span style="font-size: 2rem;">🚨</span>
                 <div>
-                    <div style="display: flex; align-items: center; gap: 0.5rem; margin-bottom: 0.2rem;">
+                    <div style="display: flex; align-items: center; gap: 0.5rem; margin-bottom: 0.2rem; flex-wrap: wrap;">
                         <span class="badge {{ alerte_urgente_vedette.badge_classe }}">{{ alerte_urgente_vedette.get_niveau_urgence_display }}</span>
+                        {% if alerte_urgente_vedette.type_alerte %}
+                            <span class="badge badge-type">{% if alerte_urgente_vedette.icone_type %}{{ alerte_urgente_vedette.icone_type }} {% endif %}{{ alerte_urgente_vedette.libelle_type }}</span>
+                        {% endif %}
                         <strong style="color: #900C19; font-size: 1.15rem;">{{ alerte_urgente_vedette.titre }}</strong>
                     </div>
                     <p style="margin: 0; color: #4A1519;">
@@ -46,23 +49,29 @@
 <div class="card" style="padding: 1rem; margin-bottom: 1.5rem;">
     <form method="get" class="barre-recherche" action="{% url 'actualites:list' %}" style="margin: 0;">
         <input type="text" name="q" value="{{ recherche }}" placeholder="Rechercher une annonce, un mot-clé, une consigne..." aria-label="Rechercher">
+        <select name="type" aria-label="Type d'alerte" onchange="this.form.submit()">
+            <option value="">Tous les types</option>
+            {% for type_def in types_alerte %}
+                <option value="{{ type_def.code }}" {% if type_actif == type_def.code %}selected{% endif %}>{{ type_def.label }}</option>
+            {% endfor %}
+        </select>
         {% if urgence_active %}<input type="hidden" name="urgence" value="{{ urgence_active }}">{% endif %}
         {% if statut_actif %}<input type="hidden" name="statut" value="{{ statut_actif }}">{% endif %}
         <button type="submit" class="btn btn-bleu">Rechercher</button>
-        {% if recherche %}
-            <a href="{% url 'actualites:list' %}{% if urgence_active %}?urgence={{ urgence_active }}{% endif %}" class="btn">Réinitialiser</a>
+        {% if recherche or urgence_active or type_actif %}
+            <a href="{% url 'actualites:list' %}{% if statut_actif == 'archives' %}?statut=archives{% endif %}" class="btn">Réinitialiser</a>
         {% endif %}
     </form>
 
     <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 0.8rem; margin-top: 0.8rem;">
         {# Filtres d'urgences #}
         <div class="filtres" style="margin: 0;">
-            <a href="{% url 'actualites:list' %}?statut={{ statut_actif }}{% if recherche %}&q={{ recherche }}{% endif %}"
+            <a href="{% url 'actualites:list' %}?statut={{ statut_actif }}{% if type_actif %}&type={{ type_actif }}{% endif %}{% if recherche %}&q={{ recherche }}{% endif %}"
                class="btn btn-petit {% if not urgence_active %}btn-bleu{% endif %}">
                 Toutes urgences
             </a>
             {% for val, label in urgences %}
-                <a href="{% url 'actualites:list' %}?urgence={{ val }}&statut={{ statut_actif }}{% if recherche %}&q={{ recherche }}{% endif %}"
+                <a href="{% url 'actualites:list' %}?urgence={{ val }}&statut={{ statut_actif }}{% if type_actif %}&type={{ type_actif }}{% endif %}{% if recherche %}&q={{ recherche }}{% endif %}"
                    class="btn btn-petit {% if urgence_active == val %}btn-bleu{% endif %}">
                     {{ label }}
                 </a>
@@ -71,11 +80,11 @@
 
         {# Filtres de statut (actives vs archives) #}
         <div style="font-size: 0.88rem;">
-            <a href="{% url 'actualites:list' %}?statut=actives{% if urgence_active %}&urgence={{ urgence_active }}{% endif %}{% if recherche %}&q={{ recherche }}{% endif %}"
+            <a href="{% url 'actualites:list' %}?statut=actives{% if urgence_active %}&urgence={{ urgence_active }}{% endif %}{% if type_actif %}&type={{ type_actif }}{% endif %}{% if recherche %}&q={{ recherche }}{% endif %}"
                style="font-weight: {% if statut_actif == 'actives' or not statut_actif %}700{% else %}400{% endif %}; margin-right: 0.8rem;">
                 Actives ({{ total_actives }})
             </a>
-            <a href="{% url 'actualites:list' %}?statut=archives{% if urgence_active %}&urgence={{ urgence_active }}{% endif %}{% if recherche %}&q={{ recherche }}{% endif %}"
+            <a href="{% url 'actualites:list' %}?statut=archives{% if urgence_active %}&urgence={{ urgence_active }}{% endif %}{% if type_actif %}&type={{ type_actif }}{% endif %}{% if recherche %}&q={{ recherche }}{% endif %}"
                style="font-weight: {% if statut_actif == 'archives' %}700{% else %}400{% endif %}; color: var(--gris);">
                 Archives expirées ({{ total_archives }})
             </a>
@@ -93,10 +102,16 @@
                         <div class="page-header" style="margin-bottom: 0.5rem;">
                             <div style="display: flex; align-items: center; gap: 0.6rem; flex-wrap: wrap;">
                                 <span class="badge {{ alerte.badge_classe }}">{{ alerte.get_niveau_urgence_display }}</span>
+                                {% if alerte.type_alerte %}
+                                    <span class="badge badge-type">{% if alerte.icone_type %}{{ alerte.icone_type }} {% endif %}{{ alerte.libelle_type }}</span>
+                                {% endif %}
                                 {% if alerte.est_expiree %}
                                     <span class="badge badge-expiree">Expirée</span>
                                 {% else %}
                                     <span class="badge badge-validee">Active</span>
+                                {% endif %}
+                                {% if alerte.a_position %}
+                                    <span class="badge badge-type">📍 Localisée</span>
                                 {% endif %}
                                 <h2 style="margin: 0;">
                                     <a href="{% url 'actualites:detail_alerte' alerte.pk %}" style="text-decoration: none; color: inherit;">
@@ -111,6 +126,17 @@
                                 {% endif %}
                             </small>
                         </div>
+
+                        {% if alerte.lignes_attributs %}
+                            <div class="puces-attributs">
+                                {% for ligne in alerte.lignes_attributs|slice:":4" %}
+                                    <span class="puce-attribut">
+                                        <span>{{ ligne.label }} :</span>
+                                        <strong>{{ ligne.valeur }}</strong>
+                                    </span>
+                                {% endfor %}
+                            </div>
+                        {% endif %}
 
                         <p style="margin: 0.5rem 0 1rem; color: var(--texte); line-height: 1.6;">
                             {{ alerte.contenu|truncatewords:40 }}

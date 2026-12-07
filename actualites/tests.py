@@ -5,10 +5,17 @@ from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import Client, TestCase
 from django.urls import reverse
 from django.utils import timezone
+from django.utils.html import escape
 from .forms import AlerteForm, TAILLE_MAX_FICHIER
 from .models import Alerte
 
 User = get_user_model()
+
+CARACTERISTIQUES_MIN = {
+    'type_alerte': 'circulation',
+    'attr_circulation_nature': 'ralentissement',
+    'attr_circulation_voie': 'Avenue de la République',
+}
 
 
 class AlerteModelTests(TestCase):
@@ -66,6 +73,7 @@ class AlerteFormTests(TestCase):
             'niveau_urgence': Alerte.Urgence.MOYENNE,
             'date_expiration': future_date.strftime('%Y-%m-%dT%H:%M'),
         }
+        data.update(CARACTERISTIQUES_MIN)
         form = AlerteForm(data=data)
         self.assertTrue(form.is_valid(), form.errors)
 
@@ -103,6 +111,7 @@ class AlerteFormTests(TestCase):
             'niveau_urgence': Alerte.Urgence.ELEVEE,
             'date_expiration': future_date.strftime('%Y-%m-%dT%H:%M'),
         }
+        data.update(CARACTERISTIQUES_MIN)
         file_data = {'piece_jointe': pdf_file}
         form = AlerteForm(data=data, files=file_data)
         self.assertTrue(form.is_valid(), form.errors)
@@ -149,6 +158,7 @@ class AlerteFormTests(TestCase):
             'date_expiration': future_date.strftime('%Y-%m-%dT%H:%M'),
             'piece_jointe-clear': 'on',  # Case supprimer cochée
         }
+        data.update(CARACTERISTIQUES_MIN)
         file_data = {'piece_jointe': new_pdf}  # Nouveau fichier téléversé simultanément
         form = AlerteForm(data=data, files=file_data)
         self.assertTrue(form.is_valid(), form.errors)
@@ -164,6 +174,7 @@ class AlerteFormTests(TestCase):
             'date_expiration': future_date.strftime('%Y-%m-%dT%H:%M'),
             'piece_jointe-clear': 'on',
         }
+        data.update(CARACTERISTIQUES_MIN)
         form = AlerteForm(data=data)
         self.assertTrue(form.is_valid(), form.errors)
         self.assertFalse(form.cleaned_data['piece_jointe'])
@@ -230,6 +241,13 @@ class AlerteViewTests(TestCase):
             'contenu': "Des rafales de vent dépassant les 90 km/h sont prévues dans la commune.",
             'niveau_urgence': Alerte.Urgence.CRITIQUE,
             'date_expiration': future_date.strftime('%Y-%m-%dT%H:%M'),
+            'type_alerte': 'meteo',
+            'attr_meteo_phenomene': 'tempete',
+            'attr_meteo_degre': 'rouge',
+            'attr_meteo_vent_kmh': '90',
+            'mode_localisation': 'numerique',
+            'latitude': '36.806500',
+            'longitude': '10.181500',
             'piece_jointe': pdf,
         }
         response = self.client.post(url, data=data, follow=True)
@@ -241,6 +259,11 @@ class AlerteViewTests(TestCase):
         alerte = Alerte.objects.get(titre="Avis de tempête et vents violents")
         self.assertEqual(alerte.auteur, self.agent)
         self.assertEqual(alerte.niveau_urgence, Alerte.Urgence.CRITIQUE)
+        self.assertEqual(alerte.type_alerte, 'meteo')
+        self.assertEqual(alerte.attributs['degre'], 'rouge')
+        self.assertEqual(alerte.attributs['phenomene'], 'tempete')
+        self.assertTrue(alerte.a_position)
+        self.assertContains(response, "Rouge — vigilance absolue")
         self.assertTrue(alerte.piece_jointe)
 
     def test_liste_alertes_publique(self):
@@ -412,6 +435,7 @@ class AlerteViewTests(TestCase):
             'niveau_urgence': Alerte.Urgence.ELEVEE,
             'date_expiration': nouvelle_date_exp.strftime('%Y-%m-%dT%H:%M'),
         }
+        data.update(CARACTERISTIQUES_MIN)
         response = self.client.post(url, data=data, follow=True)
         self.assertEqual(response.status_code, 200)
         self.assertTemplateUsed(response, 'actualities/detail_alerte.html')
@@ -446,6 +470,7 @@ class AlerteViewTests(TestCase):
             'piece_jointe-clear': 'on',  # Case effacer cochée
             'piece_jointe': nouveau_fichier,  # Nouveau fichier joint
         }
+        data.update(CARACTERISTIQUES_MIN)
         response = self.client.post(url, data=data, follow=True)
         self.assertEqual(response.status_code, 200)
         self.assertTemplateUsed(response, 'actualities/detail_alerte.html')
@@ -558,3 +583,236 @@ class AlerteViewTests(TestCase):
 
         alerte.refresh_from_db()
         self.assertFalse(alerte.est_active)
+
+
+class AlerteTypeTests(TestCase):
+    def setUp(self):
+        self.client = Client()
+        self.agent = User.objects.create_user(
+            username='agent_types',
+            password='Password123!',
+            role=User.Role.AGENT,
+        )
+        self.future = (timezone.now() + timedelta(days=2)).strftime('%Y-%m-%dT%H:%M')
+
+    def _base(self, **extra):
+        data = {
+            'titre': "Alerte de test suffisamment claire",
+            'contenu': "Message officiel destiné aux habitants de la commune.",
+            'niveau_urgence': Alerte.Urgence.ELEVEE,
+            'date_expiration': self.future,
+        }
+        data.update(extra)
+        return data
+
+    def test_page_creation_propose_les_types_courants(self):
+        self.client.login(username='agent_types', password='Password123!')
+        response = self.client.get(reverse('actualites:creer_alerte'))
+        self.assertEqual(response.status_code, 200)
+        for libelle in (
+            "Problème météorologique",
+            "Circulation",
+            "Accident grave",
+            "Nuit dangereuse",
+            "Incendie",
+            "Inondation",
+            "Coupure d'eau",
+            "Autre",
+        ):
+            self.assertContains(response, escape(libelle))
+        self.assertContains(response, 'id="carte-alerte-choix"')
+        self.assertContains(response, 'name="mode_localisation"')
+
+    def test_meteo_degre_obligatoire(self):
+        data = self._base(type_alerte='meteo', attr_meteo_phenomene='vent')
+        form = AlerteForm(data=data)
+        self.assertFalse(form.is_valid())
+        self.assertIn('attr_meteo_degre', form.erreurs_attributs)
+
+    def test_meteo_coordonnees_numeriques(self):
+        data = self._base(
+            type_alerte='meteo',
+            attr_meteo_phenomene='canicule',
+            attr_meteo_degre='orange',
+            attr_meteo_temperature='41',
+            mode_localisation='numerique',
+            latitude='36,8065',
+            longitude='10.1815',
+        )
+        form = AlerteForm(data=data)
+        self.assertTrue(form.is_valid(), form.errors)
+        alerte = form.save(commit=False)
+        alerte.auteur = self.agent
+        alerte.save()
+        self.assertEqual(alerte.attributs['degre'], 'orange')
+        self.assertEqual(alerte.attributs['temperature'], '41')
+        self.assertEqual(alerte.attributs['mode_localisation'], 'numerique')
+        self.assertEqual(alerte.libelle_type, 'Problème météorologique')
+        self.assertTrue(any(ligne['valeur'] == '41 °C' for ligne in alerte.lignes_attributs))
+
+    def test_accident_sans_position_invalide(self):
+        data = self._base(
+            type_alerte='accident',
+            attr_accident_gravite='grave',
+            attr_accident_type_accident='routier',
+        )
+        form = AlerteForm(data=data)
+        self.assertFalse(form.is_valid())
+        self.assertIn('latitude', form.errors)
+
+    def test_autre_avec_caracteristiques_libres(self):
+        from django.http import QueryDict
+        data = QueryDict(mutable=True)
+        data.update(self._base(
+            type_alerte='autre',
+            attr_autre_nom_type="Essaim d'abeilles",
+            attr_autre_description="Un essaim s'est posé près de l'école.",
+        ))
+        data.setlist('libre_label', ['Lieu précis', ''])
+        data.setlist('libre_valeur', ["Cour de l'école Nord", ''])
+        form = AlerteForm(data=data)
+        self.assertTrue(form.is_valid(), form.errors)
+        alerte = form.save(commit=False)
+        alerte.auteur = self.agent
+        alerte.save()
+        self.assertEqual(alerte.libelle_type, "Essaim d'abeilles")
+        self.assertEqual(alerte.attributs['champs_libres'][0]['label'], 'Lieu précis')
+
+    def test_filtre_liste_par_type(self):
+        alerte_meteo = Alerte.objects.create(
+            titre="Canicule sur la ville",
+            contenu="Hydratez-vous et limitez les sorties aux heures chaudes.",
+            niveau_urgence=Alerte.Urgence.ELEVEE,
+            date_expiration=timezone.now() + timedelta(days=1),
+            auteur=self.agent,
+            type_alerte='meteo',
+            attributs={'phenomene': 'canicule', 'degre': 'orange'},
+        )
+        alerte_circ = Alerte.objects.create(
+            titre="Route du stade fermée",
+            contenu="La circulation est déviée jusqu'à la fin des travaux.",
+            niveau_urgence=Alerte.Urgence.MOYENNE,
+            date_expiration=timezone.now() + timedelta(days=1),
+            auteur=self.agent,
+            type_alerte='circulation',
+            attributs={'nature': 'route_barree', 'voie': 'Route du stade'},
+        )
+        response = self.client.get(reverse('actualites:list') + '?type=meteo')
+        self.assertEqual(response.status_code, 200)
+        self.assertIn(alerte_meteo, response.context['alertes'])
+        self.assertNotIn(alerte_circ, response.context['alertes'])
+        self.assertContains(response, "Canicule sur la ville")
+
+    def test_accident_avec_position_valide(self):
+        data = self._base(
+            type_alerte='accident',
+            attr_accident_gravite='grave',
+            attr_accident_type_accident='routier',
+            attr_accident_voies_bloquees='on',
+            mode_localisation='carte',
+            latitude='36.806500',
+            longitude='10.181500',
+        )
+        form = AlerteForm(data=data)
+        self.assertTrue(form.is_valid(), form.errors)
+        alerte = form.save(commit=False)
+        alerte.auteur = self.agent
+        alerte.save()
+        self.assertTrue(alerte.a_position)
+        self.assertTrue(alerte.attributs.get('voies_bloquees'))
+        self.assertTrue(any(l['label'] == 'Des voies sont bloquées' and l['valeur'] == 'Oui' for l in alerte.lignes_attributs))
+
+    def test_detail_affiche_caracteristiques_et_carte(self):
+        alerte = Alerte.objects.create(
+            titre="Inondation quartier Nord",
+            contenu="Montée des eaux suite aux fortes pluies.",
+            niveau_urgence=Alerte.Urgence.CRITIQUE,
+            date_expiration=timezone.now() + timedelta(days=1),
+            auteur=self.agent,
+            type_alerte='inondation',
+            attributs={'origine': 'ruissellement', 'hauteur_cm': '35', 'secteur': 'Nord'},
+            latitude='36.812345',
+            longitude='10.187654',
+        )
+        response = self.client.get(reverse('actualites:detail_alerte', kwargs={'pk': alerte.pk}))
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "Caractéristiques")
+        self.assertContains(response, "Ruissellement")
+        self.assertContains(response, "35 cm")
+        self.assertContains(response, 'id="carte-detail-alerte"')
+        self.assertContains(response, "mlat=36.812345&amp;mlon=10.187654")
+
+    def test_edition_pre_remplit_type_attributs_et_bascule(self):
+        self.client.login(username='agent_types', password='Password123!')
+        alerte = Alerte.objects.create(
+            titre="Nuit sans éclairage",
+            contenu="Panne sur l'éclairage public dans le secteur Ouest.",
+            niveau_urgence=Alerte.Urgence.MOYENNE,
+            date_expiration=timezone.now() + timedelta(days=2),
+            auteur=self.agent,
+            type_alerte='nuit',
+            attributs={'motif': 'eclairage', 'quartier': 'Secteur Ouest', 'debut': '21:00'},
+        )
+        url = reverse('actualites:modifier_alerte', kwargs={'pk': alerte.pk})
+        res_get = self.client.get(url)
+        self.assertEqual(res_get.status_code, 200)
+        self.assertContains(res_get, 'value="Secteur Ouest"')
+        self.assertContains(res_get, 'value="21:00"')
+
+        res_post = self.client.post(
+            url,
+            data=self._base(
+                type_alerte='coupure_eau',
+                attr_coupure_eau_motif='travaux',
+                attr_coupure_eau_secteur='Centre-ville',
+            ),
+            follow=True,
+        )
+        self.assertEqual(res_post.status_code, 200)
+        alerte.refresh_from_db()
+        self.assertEqual(alerte.type_alerte, 'coupure_eau')
+        self.assertEqual(alerte.attributs, {'motif': 'travaux', 'secteur': 'Centre-ville'})
+
+    def test_recherche_par_nom_type_personnalise(self):
+        alerte = Alerte.objects.create(
+            titre="Intervention près de l'école",
+            contenu="Périmètre temporaire mis en place par les secours.",
+            niveau_urgence=Alerte.Urgence.MOYENNE,
+            date_expiration=timezone.now() + timedelta(days=1),
+            auteur=self.agent,
+            type_alerte='autre',
+            attributs={'nom_type': "Essaim d'abeilles"},
+        )
+        response = self.client.get(reverse('actualites:list') + '?q=abeilles')
+        self.assertIn(alerte, response.context['alertes'])
+
+    def test_carte_utilise_fournisseur_tuiles_autorise(self):
+        self.client.login(username='agent_types', password='Password123!')
+        res_creer = self.client.get(reverse('actualites:creer_alerte'))
+        self.assertEqual(res_creer.status_code, 200)
+        self.assertContains(res_creer, 'actualites_carte.js')
+        self.assertNotContains(res_creer, 'tile.openstreetmap.org')
+
+        alerte = Alerte.objects.create(
+            titre="Accident avenue de France",
+            contenu="Circulation bloquée suite à un accident.",
+            niveau_urgence=Alerte.Urgence.CRITIQUE,
+            date_expiration=timezone.now() + timedelta(days=1),
+            auteur=self.agent,
+            type_alerte='accident',
+            attributs={'gravite': 'grave', 'type_accident': 'routier'},
+            latitude='36.806500',
+            longitude='10.181500',
+        )
+        res_detail = self.client.get(reverse('actualites:detail_alerte', kwargs={'pk': alerte.pk}))
+        self.assertEqual(res_detail.status_code, 200)
+        self.assertContains(res_detail, 'actualites_carte.js')
+        self.assertNotContains(res_detail, 'tile.openstreetmap.org')
+
+        from django.conf import settings
+        js_path = os.path.join(settings.BASE_DIR, 'static', 'js', 'actualites_carte.js')
+        with open(js_path, 'r', encoding='utf-8') as f:
+            js_src = f.read()
+        self.assertIn('tile.openstreetmap.fr/osmfr', js_src)
+        self.assertIn('server.arcgisonline.com', js_src)
+        self.assertNotIn('basemaps.cartocdn.com', js_src)

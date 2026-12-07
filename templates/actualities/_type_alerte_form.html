@@ -1,0 +1,343 @@
+{% load static alertes_extras %}
+
+<p>
+    <label>
+        {{ form.type_alerte.label }} <span style="color: var(--rouge);">*</span>
+    </label>
+    {% if form.type_alerte.help_text %}
+        <span class="helptext">{{ form.type_alerte.help_text }}</span>
+    {% endif %}
+    <div class="grille-types" role="radiogroup" aria-label="{{ form.type_alerte.label }}">
+        {% for type_def in catalogue %}
+            <label class="carte-type{% if type_def.code == 'autre' %} carte-type-autre{% endif %}{% if form.type_selectionne == type_def.code %} is-selected{% endif %}">
+                <input type="radio" name="type_alerte" value="{{ type_def.code }}"
+                       {% if form.type_selectionne == type_def.code %}checked{% endif %}
+                       data-geo="{% if type_def.geo %}1{% else %}0{% endif %}"
+                       data-geo-requis="{% if type_def.geo_requis %}1{% else %}0{% endif %}">
+                <span class="carte-type-icone" aria-hidden="true">{{ type_def.icone }}</span>
+                <span class="carte-type-texte">
+                    <strong>{{ type_def.label }}</strong>
+                    <small>{{ type_def.resume }}</small>
+                </span>
+            </label>
+        {% endfor %}
+    </div>
+    {% if form.type_alerte.errors %}
+        <ul class="errorlist">
+            {% for error in form.type_alerte.errors %}
+                <li>{{ error }}</li>
+            {% endfor %}
+        </ul>
+    {% endif %}
+</p>
+
+{% for type_def in catalogue %}
+    <section class="panneau-type{% if form.type_selectionne == type_def.code %} is-actif{% endif %}" data-type="{{ type_def.code }}">
+        <p class="panneau-legende">Précisions de cette alerte. Le texte diffusé aux citoyens se rédige une seule fois, plus bas.</p>
+        <div class="champs-type">
+        {% for champ in type_def.champs %}
+            {% with valeur=form.valeurs_attributs|lire:champ.field_name err=form.erreurs_attributs|lire:champ.field_name %}
+                {% if champ.type == 'checkbox' %}
+                    <p class="choix-ligne champ-court">
+                        <label for="{{ champ.field_name }}">
+                            <input type="checkbox" id="{{ champ.field_name }}" name="{{ champ.field_name }}" {% if valeur == 'on' %}checked{% endif %}>
+                            {{ champ.label }}
+                        </label>
+                        {% if err %}<ul class="errorlist"><li>{{ err }}</li></ul>{% endif %}
+                    </p>
+                {% else %}
+                    <p class="{% if champ.type == 'textarea' %}champ-large{% else %}champ-court{% endif %}">
+                        <label for="{{ champ.field_name }}">
+                            {{ champ.label }}{% if champ.requis %} <span style="color: var(--rouge);">*</span>{% endif %}
+                        </label>
+                        {% if champ.type == 'select' %}
+                            <select id="{{ champ.field_name }}" name="{{ champ.field_name }}" class="form-control">
+                                <option value="">— Choisir —</option>
+                                {% for val, label in champ.choices %}
+                                    <option value="{{ val }}" {% if valeur == val %}selected{% endif %}>{{ label }}</option>
+                                {% endfor %}
+                            </select>
+                        {% elif champ.type == 'textarea' %}
+                            <textarea id="{{ champ.field_name }}" name="{{ champ.field_name }}" class="form-control" rows="3" maxlength="{{ champ.max_length|default:800 }}">{{ valeur }}</textarea>
+                        {% elif champ.type == 'number' %}
+                            <input type="number" id="{{ champ.field_name }}" name="{{ champ.field_name }}" class="form-control" step="any" inputmode="decimal" value="{{ valeur }}"
+                                   {% if champ.min != None %}min="{{ champ.min }}"{% endif %}
+                                   {% if champ.max != None %}max="{{ champ.max }}"{% endif %}>
+                        {% else %}
+                            <input type="text" id="{{ champ.field_name }}" name="{{ champ.field_name }}" class="form-control" value="{{ valeur }}" maxlength="{{ champ.max_length|default:180 }}">
+                        {% endif %}
+                        {% if champ.unite %}<span class="helptext">Unité : {{ champ.unite }}</span>{% endif %}
+                        {% if champ.aide %}<span class="helptext">{{ champ.aide }}</span>{% endif %}
+                        {% if err %}<ul class="errorlist"><li>{{ err }}</li></ul>{% endif %}
+                    </p>
+                {% endif %}
+            {% endwith %}
+        {% endfor %}
+
+        {% if type_def.champs_libres %}
+            {% with err_libres=form.erreurs_attributs|lire:'champs_libres' %}
+                <div class="champs-libres champ-large">
+                    <p class="helptext" style="margin-top: 0;">
+                        Ajoutez les précisions qui n'existent pas dans les alertes courantes. Chaque ligne a un intitulé et une valeur.
+                    </p>
+                    <div id="champs-libres">
+                        {% for ligne in form.champs_libres_saisis %}
+                            <div class="ligne-libre">
+                                <input type="text" name="libre_label" class="form-control" maxlength="80" placeholder="Intitulé (ex. École concernée)" value="{{ ligne.label }}">
+                                <input type="text" name="libre_valeur" class="form-control" maxlength="300" placeholder="Valeur" value="{{ ligne.valeur }}">
+                                <button type="button" class="btn btn-petit retirer-libre">Retirer</button>
+                            </div>
+                        {% endfor %}
+                    </div>
+                    <button type="button" class="btn btn-petit" id="ajouter-attribut">+ Ajouter une caractéristique</button>
+                    {% if err_libres %}<ul class="errorlist"><li>{{ err_libres }}</li></ul>{% endif %}
+                </div>
+            {% endwith %}
+        {% endif %}
+        </div>
+    </section>
+{% endfor %}
+
+<section id="bloc-localisation" class="{% if form.localisation_visible %}is-actif{% endif %}">
+    <h2>Emplacement</h2>
+    <p class="helptext" style="margin-top: 0;">
+        Placez le point sur la carte, ou saisissez la latitude et la longitude.
+        <strong id="loc-obligatoire" {% if not form.type_geo_requis %}hidden{% endif %}>Obligatoire pour ce type d'alerte.</strong>
+    </p>
+    {% with mode=form.valeurs_attributs|lire:'mode_localisation' %}
+        <div class="mode-localisation">
+            <label class="mode-choix">
+                <input type="radio" name="mode_localisation" value="carte" {% if mode != 'numerique' %}checked{% endif %}>
+                <span>
+                    <strong>Sur la carte</strong>
+                    <small>Cliquez pour placer le point</small>
+                </span>
+            </label>
+            <label class="mode-choix">
+                <input type="radio" name="mode_localisation" value="numerique" {% if mode == 'numerique' %}checked{% endif %}>
+                <span>
+                    <strong>Coordonnées</strong>
+                    <small>Latitude et longitude</small>
+                </span>
+            </label>
+        </div>
+        <div id="panneau-carte" {% if mode == 'numerique' %}hidden{% endif %}>
+            <div id="carte-alerte-choix"></div>
+            <p class="helptext" id="carte-alerte-indisponible" hidden>
+                La carte interactive n'a pas pu se charger ; passez en mode « Saisir les coordonnées » pour entrer la latitude et la longitude.
+            </p>
+            <div class="actions" style="margin-top: 0;">
+                <button type="button" class="btn btn-petit" id="btn-position-alerte">📍 Utiliser ma position</button>
+                <button type="button" class="btn btn-petit" id="btn-effacer-position">Effacer la position</button>
+            </div>
+            <p class="position-texte" id="position-alerte-texte">Aucun emplacement choisi.</p>
+        </div>
+        <div id="panneau-nombres" class="coords-numeriques" {% if mode != 'numerique' %}hidden{% endif %}>
+            <p>
+                <label for="{{ form.latitude.id_for_label }}">{{ form.latitude.label }}</label>
+                {{ form.latitude }}
+            </p>
+            <p>
+                <label for="{{ form.longitude.id_for_label }}">{{ form.longitude.label }}</label>
+                {{ form.longitude }}
+            </p>
+        </div>
+    {% endwith %}
+    {% if form.latitude.errors or form.longitude.errors %}
+        <ul class="errorlist">
+            {% for error in form.latitude.errors %}<li>{{ error }}</li>{% endfor %}
+            {% for error in form.longitude.errors %}<li>{{ error }}</li>{% endfor %}
+        </ul>
+    {% endif %}
+</section>
+
+<noscript>
+    <style>
+        .panneau-type, #bloc-localisation { display: block; }
+        #panneau-carte, #panneau-nombres { display: block; }
+    </style>
+    <p class="helptext">Sans JavaScript, choisissez un type puis remplissez uniquement le bloc correspondant.</p>
+</noscript>
+
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script src="{% static 'js/actualites_carte.js' %}?v=20261207-osmfr"></script>
+<script>
+(function () {
+    const radios = document.querySelectorAll('input[name="type_alerte"]');
+    const panneaux = document.querySelectorAll('.panneau-type');
+    const bloc = document.getElementById('bloc-localisation');
+    const obligatoire = document.getElementById('loc-obligatoire');
+    const panneauCarte = document.getElementById('panneau-carte');
+    const panneauNombres = document.getElementById('panneau-nombres');
+    const champLat = document.getElementById('id_latitude');
+    const champLng = document.getElementById('id_longitude');
+    const texte = document.getElementById('position-alerte-texte');
+    const urgence = document.getElementById('id_niveau_urgence');
+    const degre = document.getElementById('attr_meteo_degre');
+    const degresUrgence = {jaune: 'moyenne', orange: 'elevee', rouge: 'critique'};
+    let carte = null;
+    let marqueur = null;
+
+    function selection() {
+        return document.querySelector('input[name="type_alerte"]:checked');
+    }
+
+    function afficherType() {
+        const choisi = selection();
+        const code = choisi ? choisi.value : '';
+        panneaux.forEach(function (panneau) {
+            panneau.classList.toggle('is-actif', panneau.dataset.type === code);
+        });
+        document.querySelectorAll('.carte-type').forEach(function (carteType) {
+            const input = carteType.querySelector('input');
+            carteType.classList.toggle('is-selected', !!(input && input.checked));
+        });
+        const avecCarte = !!(choisi && choisi.dataset.geo === '1');
+        bloc.classList.toggle('is-actif', avecCarte);
+        if (obligatoire) obligatoire.hidden = !(choisi && choisi.dataset.geoRequis === '1');
+        if (avecCarte && !numeriqueCoche()) initialiserCarte();
+    }
+
+    function numeriqueCoche() {
+        const mode = document.querySelector('input[name="mode_localisation"]:checked');
+        return !!(mode && mode.value === 'numerique');
+    }
+
+    function appliquerMode() {
+        const numerique = numeriqueCoche();
+        panneauCarte.hidden = numerique;
+        panneauNombres.hidden = !numerique;
+        if (!numerique) initialiserCarte();
+    }
+
+    function ecrirePosition(lat, lng) {
+        if (texte) texte.textContent = 'Position choisie : ' + lat.toFixed(5) + ', ' + lng.toFixed(5);
+    }
+
+    function dessiner(lat, lng) {
+        if (!carte) return;
+        if (marqueur) {
+            marqueur.setLatLng([lat, lng]);
+        } else {
+            marqueur = L.circleMarker([lat, lng], {
+                radius: 11, color: '#ffffff', weight: 3, fillColor: '#b3372b', fillOpacity: 1,
+            }).addTo(carte);
+        }
+    }
+
+    function placer(lat, lng, deplacer) {
+        champLat.value = Number(lat).toFixed(6);
+        champLng.value = Number(lng).toFixed(6);
+        ecrirePosition(Number(lat), Number(lng));
+        dessiner(Number(lat), Number(lng));
+        if (deplacer && carte) carte.setView([lat, lng], Math.max(carte.getZoom(), 15));
+    }
+
+    function lireNombres(deplacer) {
+        if (!champLat.value || !champLng.value) return;
+        const lat = parseFloat(String(champLat.value).replace(',', '.'));
+        const lng = parseFloat(String(champLng.value).replace(',', '.'));
+        if (!Number.isFinite(lat) || !Number.isFinite(lng)) return;
+        placer(lat, lng, deplacer);
+    }
+
+    function initialiserCarte() {
+        const indispo = document.getElementById('carte-alerte-indisponible');
+        if (typeof L === 'undefined') {
+            if (indispo) indispo.hidden = false;
+            return;
+        }
+        if (indispo) indispo.hidden = true;
+        if (carte) {
+            setTimeout(function () { carte.invalidateSize(); }, 40);
+            return;
+        }
+        const depart = [36.8065, 10.1815];
+        carte = L.map('carte-alerte-choix').setView(depart, 12);
+        if (window.SmartBaladiyaCarte) {
+            window.SmartBaladiyaCarte.attacherTuiles(carte, function () {
+                if (indispo) indispo.hidden = false;
+            });
+        }
+        carte.on('click', function (e) { placer(e.latlng.lat, e.latlng.lng, false); });
+        lireNombres(true);
+        setTimeout(function () { carte.invalidateSize(); }, 40);
+    }
+
+    radios.forEach(function (radio) {
+        radio.addEventListener('change', afficherType);
+    });
+    document.querySelectorAll('input[name="mode_localisation"]').forEach(function (mode) {
+        mode.addEventListener('change', appliquerMode);
+    });
+    if (champLat && champLng) {
+        champLat.addEventListener('change', function () { lireNombres(true); });
+        champLng.addEventListener('change', function () { lireNombres(true); });
+        champLat.addEventListener('input', function () { lireNombres(true); });
+        champLng.addEventListener('input', function () { lireNombres(true); });
+    }
+    const boutonEffacer = document.getElementById('btn-effacer-position');
+    if (boutonEffacer) {
+        boutonEffacer.addEventListener('click', function () {
+            if (champLat) champLat.value = '';
+            if (champLng) champLng.value = '';
+            if (carte && marqueur) {
+                carte.removeLayer(marqueur);
+                marqueur = null;
+            }
+            if (texte) texte.textContent = 'Aucun emplacement choisi.';
+        });
+    }
+    const boutonPosition = document.getElementById('btn-position-alerte');
+    if (boutonPosition) {
+        boutonPosition.addEventListener('click', function () {
+            if (!navigator.geolocation) return;
+            navigator.geolocation.getCurrentPosition(function (pos) {
+                if (!carte) initialiserCarte();
+                placer(pos.coords.latitude, pos.coords.longitude, true);
+            }, function () {
+                window.alert("Position indisponible. Cliquez sur la carte ou saisissez les coordonnées.");
+            });
+        });
+    }
+    if (degre && urgence) {
+        degre.addEventListener('change', function () {
+            if (degresUrgence[degre.value] && !urgence.dataset.touched) {
+                urgence.value = degresUrgence[degre.value];
+            }
+        });
+        urgence.addEventListener('change', function () { urgence.dataset.touched = '1'; });
+    }
+
+    const zoneLibres = document.getElementById('champs-libres');
+    const ajouter = document.getElementById('ajouter-attribut');
+    if (zoneLibres && ajouter) {
+        ajouter.addEventListener('click', function () {
+            const ligne = document.createElement('div');
+            ligne.className = 'ligne-libre';
+            ligne.innerHTML = '<input type="text" name="libre_label" class="form-control" maxlength="80" placeholder="Intitulé (ex. École concernée)">'
+                + '<input type="text" name="libre_valeur" class="form-control" maxlength="300" placeholder="Valeur">'
+                + '<button type="button" class="btn btn-petit retirer-libre">Retirer</button>';
+            zoneLibres.appendChild(ligne);
+        });
+        zoneLibres.addEventListener('click', function (event) {
+            if (!event.target.classList.contains('retirer-libre')) return;
+            const lignes = zoneLibres.querySelectorAll('.ligne-libre');
+            if (lignes.length === 1) {
+                lignes[0].querySelectorAll('input').forEach(function (input) { input.value = ''; });
+                return;
+            }
+            event.target.closest('.ligne-libre').remove();
+        });
+    }
+
+    if (champLat && champLat.value && champLng && champLng.value) {
+        const lat = parseFloat(champLat.value);
+        const lng = parseFloat(champLng.value);
+        if (Number.isFinite(lat) && Number.isFinite(lng) && texte) ecrirePosition(lat, lng);
+    }
+    afficherType();
+    appliquerMode();
+})();
+</script>

@@ -6,6 +6,7 @@ from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
 from .forms import AlerteForm
 from .models import Alerte
+from .types_alerte import CATALOGUE, CHOIX_TYPES
 
 
 @staff_member_required(login_url='accounts:login')
@@ -33,6 +34,7 @@ def creer_alerte(request):
 
     return render(request, 'actualities/creer_alerte.html', {
         'form': form,
+        'catalogue': CATALOGUE,
     })
 
 
@@ -50,6 +52,7 @@ def liste_alertes(request):
     # Paramètres de filtre
     statut = request.GET.get('statut', 'actives')
     urgence_filtre = request.GET.get('urgence', '').strip()
+    type_filtre = request.GET.get('type', '').strip()
     recherche = request.GET.get('q', '').strip()
 
     # QuerySet principal filtrant les alertes actives et récentes
@@ -61,15 +64,27 @@ def liste_alertes(request):
         # Par défaut : alertes actives
         alertes = Alerte.objects.filter(est_active=True)
 
-    # Filtrage par mot-clé
+    # Filtrage par mot-clé, y compris le nom d'un type ou d'une alerte personnalisée
     if recherche:
+        codes_types = [
+            type_def['code'] for type_def in CATALOGUE
+            if recherche.lower() in type_def['label'].lower()
+        ]
         alertes = alertes.filter(
-            Q(titre__icontains=recherche) | Q(contenu__icontains=recherche)
+            Q(titre__icontains=recherche)
+            | Q(contenu__icontains=recherche)
+            | Q(type_alerte__in=codes_types)
+            | Q(attributs__nom_type__icontains=recherche)
         )
 
     # Filtrage par niveau d'urgence
     if urgence_filtre and urgence_filtre in dict(Alerte.Urgence.choices):
         alertes = alertes.filter(niveau_urgence=urgence_filtre)
+
+    if type_filtre and type_filtre in dict(CHOIX_TYPES):
+        alertes = alertes.filter(type_alerte=type_filtre)
+    else:
+        type_filtre = ''
 
     alertes = alertes.order_by('-date_publication')
 
@@ -93,6 +108,8 @@ def liste_alertes(request):
         'urgence_active': urgence_filtre,
         'statut_actif': statut,
         'recherche': recherche,
+        'type_actif': type_filtre,
+        'types_alerte': CATALOGUE,
         'urgences': Alerte.Urgence.choices,
         'total_actives': Alerte.objects.filter(est_active=True).count(),
         'total_archives': Alerte.objects.filter(est_active=False).count(),
@@ -138,6 +155,7 @@ def modifier_alerte(request, pk):
     return render(request, 'actualities/modifier_alerte.html', {
         'form': form,
         'alerte': alerte,
+        'catalogue': CATALOGUE,
     })
 
 

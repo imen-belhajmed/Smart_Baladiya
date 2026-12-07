@@ -2,6 +2,7 @@ import os
 from django.conf import settings
 from django.db import models
 from django.utils import timezone
+from .types_alerte import CHOIX_TYPES, icone_pour, libelle_pour, lignes_pour
 
 
 class Alerte(models.Model):
@@ -42,6 +43,34 @@ class Alerte(models.Model):
         default=True,
         verbose_name="Est active",
         help_text="Indique si l'alerte est actuellement active"
+    )
+    type_alerte = models.CharField(
+        max_length=40,
+        choices=CHOIX_TYPES,
+        blank=True,
+        default='',
+        verbose_name="Type d'alerte",
+        help_text="Situation municipale concernée"
+    )
+    attributs = models.JSONField(
+        default=dict,
+        blank=True,
+        verbose_name="Caractéristiques",
+        help_text="Détails propres au type d'alerte"
+    )
+    latitude = models.DecimalField(
+        max_digits=9,
+        decimal_places=6,
+        null=True,
+        blank=True,
+        verbose_name="Latitude"
+    )
+    longitude = models.DecimalField(
+        max_digits=9,
+        decimal_places=6,
+        null=True,
+        blank=True,
+        verbose_name="Longitude"
     )
     auteur = models.ForeignKey(
         settings.AUTH_USER_MODEL,
@@ -93,6 +122,22 @@ class Alerte(models.Model):
         if self.piece_jointe:
             return os.path.splitext(self.piece_jointe.name)[1].lower().replace('.', '').upper()
         return ""
+
+    @property
+    def icone_type(self):
+        return icone_pour(self.type_alerte)
+
+    @property
+    def libelle_type(self):
+        return libelle_pour(self.type_alerte, self.attributs)
+
+    @property
+    def lignes_attributs(self):
+        return lignes_pour(self.type_alerte, self.attributs)
+
+    @property
+    def a_position(self):
+        return self.latitude is not None and self.longitude is not None
 
     @property
     def badge_classe(self):

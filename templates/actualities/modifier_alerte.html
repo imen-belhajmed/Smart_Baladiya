@@ -17,7 +17,7 @@
 </div>
 
 <div class="card">
-    <form method="post" enctype="multipart/form-data" class="formulaire" novalidate>
+    <form method="post" enctype="multipart/form-data" class="formulaire formulaire-alerte" novalidate>
         {% csrf_token %}
 
         {% if form.non_field_errors %}
@@ -28,7 +28,10 @@
             </div>
         {% endif %}
 
-        <p>
+        {% include 'actualities/_type_alerte_form.html' %}
+
+        <div class="bloc-diffusion">
+        <p class="champ-court">
             <label for="{{ form.titre.id_for_label }}">
                 {{ form.titre.label }} <span style="color: var(--rouge);">*</span>
             </label>
@@ -45,7 +48,7 @@
             {% endif %}
         </p>
 
-        <p>
+        <p class="champ-court">
             <label for="{{ form.niveau_urgence.id_for_label }}">
                 {{ form.niveau_urgence.label }} <span style="color: var(--rouge);">*</span>
             </label>
@@ -62,7 +65,7 @@
             {% endif %}
         </p>
 
-        <p>
+        <p class="champ-large">
             <label for="{{ form.contenu.id_for_label }}">
                 {{ form.contenu.label }} <span style="color: var(--rouge);">*</span>
             </label>
@@ -79,7 +82,7 @@
             {% endif %}
         </p>
 
-        <p>
+        <p class="champ-court">
             <label for="{{ form.date_expiration.id_for_label }}">
                 {{ form.date_expiration.label }} <span style="color: var(--rouge);">*</span>
             </label>
@@ -96,7 +99,7 @@
             {% endif %}
         </p>
 
-        <p>
+        <p class="champ-court">
             <label for="{{ form.piece_jointe.id_for_label }}">
                 {{ form.piece_jointe.label }}
             </label>
@@ -113,13 +116,14 @@
             {% endif %}
         </p>
 
-        <div class="actions">
+        <div class="actions champ-large">
             <button type="submit" class="btn btn-vert">
                 💾 Enregistrer les modifications
             </button>
             <a href="{% url 'actualites:detail_alerte' alerte.pk %}" class="btn">
                 Annuler
             </a>
+        </div>
         </div>
     </form>
 </div>
