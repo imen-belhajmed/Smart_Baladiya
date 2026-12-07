@@ -64,4 +64,7 @@ urlpatterns = [
         views.modifier_permis,
         name='modifier_permis',
     ),
+
+    # Vérification terrain via QR Code
+    path('verifier/<uuid:token>/', views.verifier_permis, name='verifier_permis'),
 ]

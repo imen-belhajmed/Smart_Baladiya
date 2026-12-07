@@ -301,6 +301,7 @@ def soumettre_demande_permis(request):
 
     return render(request, 'marches/soumettre_demande.html', {'form': form})
 
+
 @login_required
 def mes_demandes_permis(request):
     profil = getattr(request.user, 'profil_commercant', None)
@@ -683,4 +684,20 @@ def creer_permis(request):
         'commercant_selectionne': commercant_selectionne,
         'zone_filtre': zone_filtre,
         'periodes_par_emplacement_json': json.dumps(periodes_par_emplacement),
+    })
+
+
+# ==========================================
+# VÉRIFICATION TERRAIN VIA QR CODE (US 2.6.2)
+# ==========================================
+
+def verifier_permis(request, token):
+    permis = get_object_or_404(
+        Permis.objects.select_related('commercant', 'emplacement', 'cree_par'),
+        token_verification=token,
+    )
+    return render(request, 'marches/verifier_permis.html', {
+        'permis': permis,
+        'statut_verification': permis.statut_reel,
+        'est_valide_maintenant': permis.est_valide,
     })

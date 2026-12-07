@@ -21,4 +21,8 @@ urlpatterns = [
 
     # 4. Exécution de collecte
     path("arrets/<int:pk>/collecter/", views.MarkStopCollectedView.as_view(), name="mark_stop_collected"),
+
+    # 5. Assistant IA
+    path("assistant/", views.AgentChatView.as_view(), name="agent_chat"),
+    path("assistant/api/", views.AgentChatAPIView.as_view(), name="agent_chat_api"),
 ]

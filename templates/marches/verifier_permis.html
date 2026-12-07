@@ -1,0 +1,105 @@
+{% extends "base.html" %}
+{% block title %}Vérification du permis{% endblock %}
+
+{% block content %}
+{% if request.user.is_authenticated %}
+    {% include "marches/_nav_marches.html" %}
+{% endif %}
+
+<div style="max-width:720px; margin:0 auto;">
+    <div style="margin-bottom:1.25rem;">
+        <h1 style="margin:0 0 0.25rem 0;">Contrôle de permis municipal</h1>
+        <p style="margin:0; color:#64748b;">Résultat de la vérification effectuée via le QR code du permis.</p>
+    </div>
+
+    {% if est_valide_maintenant %}
+        <div style="background:#dcfce7; border:1px solid #86efac; color:#14532d; border-radius:10px; padding:1.1rem 1.25rem; margin-bottom:1.5rem;">
+            <div style="font-size:1.1rem; font-weight:700;">✅ PERMIS VALIDE</div>
+            <div style="font-size:0.9rem; margin-top:0.2rem;">
+                Le permis est actif et dans sa période de validité à la date du jour.
+            </div>
+        </div>
+    {% elif statut_verification == 'suspendu' %}
+        <div style="background:#fef3c7; border:1px solid #fcd34d; color:#92400e; border-radius:10px; padding:1.1rem 1.25rem; margin-bottom:1.5rem;">
+            <div style="font-size:1.1rem; font-weight:700;">⚠️ PERMIS SUSPENDU</div>
+            <div style="font-size:0.9rem; margin-top:0.2rem;">
+                Ce permis est temporairement suspendu par l'administration municipale.
+            </div>
+        </div>
+    {% elif statut_verification == 'annule' %}
+        <div style="background:#fee2e2; border:1px solid #fca5a5; color:#991b1b; border-radius:10px; padding:1.1rem 1.25rem; margin-bottom:1.5rem;">
+            <div style="font-size:1.1rem; font-weight:700;">❌ PERMIS ANNULÉ</div>
+            <div style="font-size:0.9rem; margin-top:0.2rem;">
+                Ce permis a été annulé et n'autorise plus l'occupation de l'emplacement.
+            </div>
+        </div>
+    {% elif statut_verification == 'expire' %}
+        <div style="background:#fee2e2; border:1px solid #fca5a5; color:#991b1b; border-radius:10px; padding:1.1rem 1.25rem; margin-bottom:1.5rem;">
+            <div style="font-size:1.1rem; font-weight:700;">❌ PERMIS EXPIRÉ</div>
+            <div style="font-size:0.9rem; margin-top:0.2rem;">
+                La date de fin de validité ({{ permis.date_fin|date:"d/m/Y" }}) est dépassée.
+            </div>
+        </div>
+    {% else %}
+        <div style="background:#e0f2fe; border:1px solid #7dd3fc; color:#075985; border-radius:10px; padding:1.1rem 1.25rem; margin-bottom:1.5rem;">
+            <div style="font-size:1.1rem; font-weight:700;">ℹ️ PERMIS EN ATTENTE DE DÉBUT</div>
+            <div style="font-size:0.9rem; margin-top:0.2rem;">
+                Ce permis prendra effet le <strong>{{ permis.date_debut|date:"d/m/Y" }}</strong>.
+            </div>
+        </div>
+    {% endif %}
+
+    <div style="background:#ffffff; border:1px solid #e2e8f0; border-radius:10px; padding:1.5rem; margin-bottom:1.5rem;">
+        <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(220px, 1fr)); gap:1rem 1.5rem;">
+            <div>
+                <div style="font-size:0.8rem; text-transform:uppercase; color:#64748b; font-weight:600; margin-bottom:0.2rem;">Commerçant</div>
+                <div style="font-weight:600;">{{ permis.commercant }}</div>
+                <div style="font-size:0.85rem; color:#64748b;">CIN : {{ permis.commercant.cin }}</div>
+            </div>
+
+            <div>
+                <div style="font-size:0.8rem; text-transform:uppercase; color:#64748b; font-weight:600; margin-bottom:0.2rem;">Activité déclarée</div>
+                <div>{{ permis.commercant.activite }}</div>
+            </div>
+
+            <div>
+                <div style="font-size:0.8rem; text-transform:uppercase; color:#64748b; font-weight:600; margin-bottom:0.2rem;">Emplacement contrôlé</div>
+                <div style="font-weight:600;">{{ permis.emplacement }}</div>
+                <div style="font-size:0.85rem; color:#64748b;">{{ permis.emplacement.get_categorie_zone_display }}</div>
+            </div>
+
+            <div>
+                <div style="font-size:0.8rem; text-transform:uppercase; color:#64748b; font-weight:600; margin-bottom:0.2rem;">Période autorisée</div>
+                <div>Du <strong>{{ permis.date_debut|date:"d/m/Y" }}</strong> au <strong>{{ permis.date_fin|date:"d/m/Y" }}</strong></div>
+            </div>
+
+            <div>
+                <div style="font-size:0.8rem; text-transform:uppercase; color:#64748b; font-weight:600; margin-bottom:0.2rem;">Statut enregistré</div>
+                <div><strong>{{ permis.get_statut_display }}</strong></div>
+            </div>
+
+            <div>
+                <div style="font-size:0.8rem; text-transform:uppercase; color:#64748b; font-weight:600; margin-bottom:0.2rem;">Code officiel</div>
+                <code style="background:#f1f5f9; padding:3px 7px; border-radius:5px; font-size:0.82rem; word-break:break-all;">{{ permis.code }}</code>
+            </div>
+        </div>
+    </div>
+
+    {% if request.user.is_authenticated %}
+        <div style="display:flex; flex-wrap:wrap; gap:0.6rem;">
+            <a href="{% url 'marches:detail_permis' permis.pk %}" class="btn btn-petit" style="text-decoration:none;">
+                Voir la fiche complète du permis
+            </a>
+            {% if request.user.est_agent %}
+                <a href="{% url 'marches:liste_permis' %}" class="btn btn-petit" style="text-decoration:none;">
+                    ← Liste des permis
+                </a>
+            {% else %}
+                <a href="{% url 'marches:mes_demandes' %}" class="btn btn-petit" style="text-decoration:none;">
+                    ← Mes demandes &amp; permis
+                </a>
+            {% endif %}
+        </div>
+    {% endif %}
+</div>
+{% endblock %}
