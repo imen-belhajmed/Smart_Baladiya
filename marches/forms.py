@@ -213,6 +213,36 @@ class PermisForm(forms.ModelForm):
                 statut=Emplacement.Statut.LIBRE
             )
 
+    def clean(self):
+        cleaned_data = super().clean()
+        emplacement = cleaned_data.get('emplacement')
+        date_debut = cleaned_data.get('date_debut')
+        date_fin = cleaned_data.get('date_fin')
+        statut = cleaned_data.get('statut')
+
+        if date_debut and date_fin and date_fin < date_debut:
+            self.add_error('date_fin', "La date de fin doit être postérieure ou égale à la date de début.")
+
+        if (
+            emplacement
+            and date_debut
+            and date_fin
+            and date_fin >= date_debut
+            and statut in (Permis.Statut.ACTIF, Permis.Statut.SUSPENDU)
+        ):
+            chevauchement = Permis.objects.filter(
+                emplacement=emplacement,
+                statut__in=[Permis.Statut.ACTIF, Permis.Statut.SUSPENDU],
+                date_debut__lte=date_fin,
+                date_fin__gte=date_debut,
+            ).exists()
+            if chevauchement:
+                raise forms.ValidationError(
+                    "Cet emplacement est déjà réservé sur une partie ou la totalité de cette période."
+                )
+
+        return cleaned_data
+
 
 class AccepterDemandeForm(forms.ModelForm):
     """Formulaire agent pour attribuer un emplacement libre et accepter une demande."""
@@ -224,12 +254,32 @@ class AccepterDemandeForm(forms.ModelForm):
             'date_debut': forms.DateInput(attrs={'class': 'form-control', 'type': 'date'}),
             'date_fin': forms.DateInput(attrs={'class': 'form-control', 'type': 'date'}),
         }
-
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
-        self.fields['emplacement'].queryset = Emplacement.objects.filter(
-            statut=Emplacement.Statut.LIBRE
-        )
+        self.fields['emplacement'].queryset = Emplacement.objects.all()
+        
+    def clean(self):
+        cleaned_data = super().clean()
+        emplacement = cleaned_data.get('emplacement')
+        date_debut = cleaned_data.get('date_debut')
+        date_fin = cleaned_data.get('date_fin')
+
+        if date_debut and date_fin and date_fin < date_debut:
+            self.add_error('date_fin', "La date de fin doit être postérieure ou égale à la date de début.")
+
+        if emplacement and date_debut and date_fin and date_fin >= date_debut:
+            chevauchement = Permis.objects.filter(
+                emplacement=emplacement,
+                statut__in=[Permis.Statut.ACTIF, Permis.Statut.SUSPENDU],
+                date_debut__lte=date_fin,
+                date_fin__gte=date_debut,
+            ).exists()
+            if chevauchement:
+                raise forms.ValidationError(
+                    "Cet emplacement est déjà réservé sur une partie ou la totalité de cette période."
+                )
+
+        return cleaned_data
 
 
 class RefuserDemandeForm(forms.Form):
@@ -242,3 +292,67 @@ class RefuserDemandeForm(forms.Form):
             'placeholder': 'Expliquez la raison du refus au citoyen...',
         }),
     )
+
+
+class ModifierPermisForm(forms.ModelForm):
+    """Formulaire agent : modification d'un permis non annulé avec revalidation des dates."""
+    class Meta:
+        model = Permis
+        fields = [
+            'emplacement',
+            'date_debut',
+            'date_fin',
+            'statut',
+        ]
+        widgets = {
+            'emplacement': forms.Select(attrs={'class': 'form-control'}),
+            'date_debut': forms.DateInput(format='%Y-%m-%d', attrs={'class': 'form-control', 'type': 'date'}),
+            'date_fin': forms.DateInput(format='%Y-%m-%d', attrs={'class': 'form-control', 'type': 'date'}),
+            'statut': forms.Select(attrs={'class': 'form-control'}),
+        }
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        # Empêche de repasser un permis annulé en actif/suspendu via ce formulaire
+        if self.instance and self.instance.pk and self.instance.statut == Permis.Statut.ANNULE:
+            self.fields['statut'].choices = [
+                (Permis.Statut.ANNULE, Permis.Statut.ANNULE.label)
+            ]
+
+    def clean(self):
+        cleaned_data = super().clean()
+
+        if self.instance and self.instance.pk and self.instance.statut == Permis.Statut.ANNULE:
+            raise forms.ValidationError("Un permis annulé ne peut pas être modifié.")
+
+        emplacement = cleaned_data.get('emplacement') or self.instance.emplacement
+        date_debut = cleaned_data.get('date_debut')
+        date_fin = cleaned_data.get('date_fin')
+        statut = cleaned_data.get('statut') or self.instance.statut
+
+        if date_debut and date_fin and date_fin < date_debut:
+            self.add_error('date_fin', "La date de fin doit être postérieure ou égale à la date de début.")
+
+        if (
+            emplacement
+            and date_debut
+            and date_fin
+            and date_fin >= date_debut
+            and statut in (Permis.Statut.ACTIF, Permis.Statut.SUSPENDU)
+        ):
+            chevauchement = (
+                Permis.objects.filter(
+                    emplacement=emplacement,
+                    statut__in=[Permis.Statut.ACTIF, Permis.Statut.SUSPENDU],
+                    date_debut__lte=date_fin,
+                    date_fin__gte=date_debut,
+                )
+                .exclude(pk=self.instance.pk)
+                .exists()
+            )
+            if chevauchement:
+                raise forms.ValidationError(
+                    "Cet emplacement est déjà réservé sur une partie ou la totalité de cette période."
+                )
+
+        return cleaned_data

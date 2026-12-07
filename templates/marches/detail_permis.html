@@ -63,6 +63,11 @@
 
 {% if request.user.est_agent %}
     <div style="display:flex; flex-wrap:wrap; gap:0.6rem; margin-bottom:1.25rem;">
+        {% if permis.statut != 'annule' %}
+            <a href="{% url 'marches:modifier_permis' permis.pk %}" class="btn btn-petit" style="background:#e0f2fe; color:#075985; border-color:#7dd3fc; text-decoration:none;">
+                Modifier
+            </a>
+        {% endif %}
         {% if permis.statut != 'actif' %}
             <form method="post" action="{% url 'marches:changer_statut_permis' permis.pk 'actif' %}" style="margin:0;">
                 {% csrf_token %}
