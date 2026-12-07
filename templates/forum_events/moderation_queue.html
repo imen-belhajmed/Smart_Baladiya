@@ -1,0 +1,398 @@
+{% extends "forum_events/base.html" %}
+{% load static %}
+{% block title %}Forum moderation queue{% endblock %}
+{% block content %}
+  <div class="forum-page-heading">
+    <div>
+      <h1>Forum moderation</h1>
+      <p>Review member reports and locally flagged discussions and comments.</p>
+    </div>
+    <div class="forum-page-heading-actions">
+      <button type="button" class="forum-filter-icon-button" data-open-forum-dialog="local-content-filter-dialog" aria-haspopup="dialog" aria-label="Local content filter" title="Local content filter">
+        <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 5h16l-6.5 7.5V19l-3 1v-7.5L4 5Z"/></svg>
+      </button>
+      <a class="button secondary" href="{% url 'forum:dashboard' %}">Back to forum</a>
+    </div>
+  </div>
+
+  <p class="queue-live-status" role="status" data-queue-live
+     data-updates-url="{% url 'forum:moderation-queue-updates' %}"
+     data-revision="{{ queue_revision }}"
+     data-count="{{ queue_count }}">
+    Queue updates automatically every 10 seconds. {{ queue_count }} item{{ queue_count|pluralize }} need review.
+  </p>
+
+  <dialog class="forum-moderation-dialog" id="local-content-filter-dialog" aria-labelledby="local-content-filter-title">
+    <div class="forum-moderation-dialog-header">
+      <h2 id="local-content-filter-title">Local content filter</h2>
+      <button type="button" class="forum-dialog-close" data-close-forum-dialog aria-label="Close">×</button>
+    </div>
+    <div class="forum-moderation-dialog-body">
+      <p>Matching phrases flag content for review. They do not automatically hide or delete it.</p>
+      <form class="moderation-action-form" method="post" action="{% url 'forum:moderation-rule-create' %}">
+        {% csrf_token %}
+        <label for="rule-phrase">Phrase to flag</label>
+        <input id="rule-phrase" name="phrase" maxlength="120" required>
+        <label for="rule-reason">Reason shown to moderators</label>
+        <input id="rule-reason" name="reason" maxlength="200">
+        <button type="submit" class="button">Add filter phrase</button>
+      </form>
+      <ul class="moderation-rule-list">
+        {% for rule in rules %}
+          <li>
+            <span>{{ rule.phrase }}{% if rule.reason %} · {{ rule.reason }}{% endif %} · {% if rule.is_active %}enabled{% else %}disabled{% endif %}</span>
+            <form method="post" action="{% url 'forum:moderation-rule-toggle' rule.pk %}">
+              {% csrf_token %}
+              <button type="submit" class="button secondary">{% if rule.is_active %}Disable{% else %}Enable{% endif %}</button>
+            </form>
+          </li>
+        {% empty %}
+          <li>No local filter phrases configured.</li>
+        {% endfor %}
+      </ul>
+    </div>
+  </dialog>
+
+  <section class="moderation-section" aria-labelledby="reports-heading">
+    <h2 id="reports-heading">Member reports ({{ open_reports_count }})</h2>
+    {% for report in open_reports %}
+      <article class="card moderation-item">
+        <div class="moderation-queue-item-heading">
+          <div>
+            <p><strong>{{ report.get_reason_display }}</strong> · Reported by {{ report.reporter|default:"Former member" }} · {{ report.created_at|date:"M j, Y, P" }}</p>
+            {% if report.details %}<p>{{ report.details }}</p>{% endif %}
+            {% if report.thread %}
+              <p>Discussion: {{ report.thread.title }}</p>
+            {% elif report.comment %}
+              <p>Comment by {{ report.comment.author|default:"Former member" }}: {{ report.comment.content|truncatechars:280 }}</p>
+            {% endif %}
+          </div>
+          <div class="moderation-queue-item-actions">
+            {% if report.thread %}
+              <a class="moderation-queue-icon-link" href="{% url 'forum:thread-detail' report.thread_id %}" aria-label="Open reported discussion" title="Open reported discussion">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4h6v6M20 4l-9 9"/><path d="M18 13v6a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h6"/></svg>
+              </a>
+              <a class="moderation-queue-action-button" href="{% url 'forum:thread-detail' report.thread_id %}?open_moderation_thread=1" aria-label="Moderate reported discussion">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 4.5 6v5.5c0 4.4 3.2 7.7 7.5 9.5 4.3-1.8 7.5-5.1 7.5-9.5V6L12 3Z"/><path d="m9 12 2 2 4-4"/></svg>
+                Moderate
+              </a>
+            {% else %}
+              <a class="moderation-queue-icon-link" href="{% url 'forum:thread-detail' report.comment.thread_id %}#comment-{{ report.comment_id }}" aria-label="Open reported comment" title="Open reported comment">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4h6v6M20 4l-9 9"/><path d="M18 13v6a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h6"/></svg>
+              </a>
+              <a class="moderation-queue-action-button" href="{% url 'forum:thread-detail' report.comment.thread_id %}?open_moderation_comment={{ report.comment_id }}#comment-{{ report.comment_id }}" aria-label="Moderate reported comment">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 4.5 6v5.5c0 4.4 3.2 7.7 7.5 9.5 4.3-1.8 7.5-5.1 7.5-9.5V6L12 3Z"/><path d="m9 12 2 2 4-4"/></svg>
+                Moderate
+              </a>
+            {% endif %}
+            {% if report.can_sanction_author %}
+              <a class="forum-member-action-icon-button" href="{% if report.thread %}{% url 'forum:thread-detail' report.thread_id %}?open_member_action=1{% else %}{% url 'forum:thread-detail' report.comment.thread_id %}?open_member_action=1&amp;open_member_action_comment={{ report.comment_id }}#comment-{{ report.comment_id }}{% endif %}" aria-label="Member action" title="Member action">
+                <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 3 19 6v5c0 4.5-3 8-7 10-4-2-7-5.5-7-10V6l7-3Z"></path><path d="M12 8v4m0 3h.01"></path></svg>
+              </a>
+            {% elif report.thread and report.thread.author and report.thread.author != request.user or report.comment and report.comment.author and report.comment.author != request.user %}
+              <button type="button" class="forum-member-action-icon-button" disabled aria-label="Member action unavailable" title="Only superusers can sanction staff accounts">
+                <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 3 19 6v5c0 4.5-3 8-7 10-4-2-7-5.5-7-10V6l7-3Z"></path><path d="M12 8v4m0 3h.01"></path></svg>
+              </button>
+            {% endif %}
+          </div>
+        </div>
+      </article>
+    {% empty %}
+      <p class="empty-state">No open reports.</p>
+    {% endfor %}
+    {% include "forum_events/_moderation_pagination.html" with pagination=reports_pagination label="Member reports pages" %}
+  </section>
+
+  <section class="moderation-section" aria-labelledby="flagged-threads-heading">
+    <h2 id="flagged-threads-heading">Flagged or hidden discussions ({{ flagged_threads_count }})</h2>
+    {% for thread in flagged_threads %}
+      <article class="card moderation-item" id="flagged-thread-{{ thread.pk }}">
+        <div class="moderation-queue-item-heading">
+          <div>
+            <h3>{{ thread.title }}</h3>
+            <p>By {{ thread.author|default:"Former member" }} · {{ thread.get_moderation_status_display }}</p>
+          </div>
+          <div class="moderation-queue-item-actions">
+            <a class="moderation-queue-icon-link" href="{% url 'forum:thread-detail' thread.pk %}" aria-label="Open flagged discussion" title="Open flagged discussion">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4h6v6M20 4l-9 9"/><path d="M18 13v6a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h6"/></svg>
+            </a>
+            <button type="button" class="moderation-queue-action-button" data-open-forum-dialog="queue-thread-action-{{ thread.pk }}" aria-haspopup="dialog">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 4.5 6v5.5c0 4.4 3.2 7.7 7.5 9.5 4.3-1.8 7.5-5.1 7.5-9.5V6L12 3Z"/><path d="m9 12 2 2 4-4"/></svg>
+              Moderate
+            </button>
+            {% if thread.author and thread.author != request.user %}
+              {% if thread.can_sanction_author %}
+                <button type="button" class="forum-member-action-icon-button" data-open-forum-dialog="queue-thread-member-action-{{ thread.pk }}" aria-haspopup="dialog" aria-label="Member action" title="Member action">
+                  <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 3 19 6v5c0 4.5-3 8-7 10-4-2-7-5.5-7-10V6l7-3Z"></path><path d="M12 8v4m0 3h.01"></path></svg>
+                </button>
+              {% else %}
+                <button type="button" class="forum-member-action-icon-button" disabled aria-label="Member action unavailable" title="Only superusers can sanction staff accounts">
+                  <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 3 19 6v5c0 4.5-3 8-7 10-4-2-7-5.5-7-10V6l7-3Z"></path><path d="M12 8v4m0 3h.01"></path></svg>
+                </button>
+              {% endif %}
+            {% endif %}
+          </div>
+        </div>
+        {% if thread.moderation_reason %}<p class="moderation-reason">{{ thread.moderation_reason }}</p>{% endif %}
+        {% include "forum_events/_ai_moderation_suggestion.html" with suggestion=thread.ai_moderation_suggestion %}
+        <dialog class="forum-moderation-dialog" id="queue-thread-action-{{ thread.pk }}" aria-labelledby="queue-thread-action-title-{{ thread.pk }}">
+          <div class="forum-moderation-dialog-header">
+            <h2 id="queue-thread-action-title-{{ thread.pk }}">Moderate discussion</h2>
+            <button type="button" class="forum-dialog-close" data-close-forum-dialog aria-label="Close">×</button>
+          </div>
+          <div class="forum-moderation-dialog-body">
+            <form class="moderation-action-form" method="post" action="{% url 'forum:moderate-content' 'thread' thread.pk %}" data-requires-lock-confirm>
+              {% csrf_token %}
+              <label for="thread-action-{{ thread.pk }}">Action</label>
+              <select id="thread-action-{{ thread.pk }}" name="action" required>
+                <option value="approve">Approve</option>
+                <option value="hide">Hide from members</option>
+                <option value="restore">Restore</option>
+                <option value="lock">Lock discussion</option>
+                <option value="unlock">Unlock discussion</option>
+                <option value="delete">Delete</option>
+              </select>
+              <label for="thread-reason-{{ thread.pk }}">Reason</label>
+              <select id="thread-reason-{{ thread.pk }}" name="reason">
+                <option value="">Select a reason</option>
+                {% for value, label in report_reasons %}<option value="{{ value }}">{{ label }}</option>{% endfor %}
+              </select>
+              <label for="thread-details-{{ thread.pk }}">Additional information</label>
+              <textarea id="thread-details-{{ thread.pk }}" name="details" rows="2" maxlength="1000" placeholder="Add any useful context"></textarea>
+              <button type="submit">Apply action</button>
+            </form>
+          </div>
+        </dialog>
+        {% if thread.can_sanction_author %}
+            <dialog class="forum-moderation-dialog" id="queue-thread-member-action-{{ thread.pk }}" aria-labelledby="queue-thread-member-action-title-{{ thread.pk }}">
+              <div class="forum-moderation-dialog-header">
+                <h2 id="queue-thread-member-action-title-{{ thread.pk }}">Member action · {{ thread.author }}</h2>
+                <button type="button" class="forum-dialog-close" data-close-forum-dialog aria-label="Close">×</button>
+              </div>
+              <div class="forum-moderation-dialog-body">
+                <form class="sanction-form" method="post" action="{% url 'forum:moderation-sanction-create' thread.author_id %}">
+                  {% csrf_token %}
+                  <input type="hidden" name="next" value="{% url 'forum:moderation-queue' %}#flagged-thread-{{ thread.pk }}">
+                  <label for="queue-thread-sanction-kind-{{ thread.pk }}">Member action</label>
+                  <select id="queue-thread-sanction-kind-{{ thread.pk }}" name="kind" data-sanction-kind>
+                    <option value="warning">Issue warning</option>
+                    <option value="ban">Issue ban</option>
+                  </select>
+                  <div data-sanction-scope-wrapper hidden>
+                    <label for="queue-thread-sanction-scope-{{ thread.pk }}">Ban type</label>
+                    <select id="queue-thread-sanction-scope-{{ thread.pk }}" name="scope" data-sanction-scope>
+                      <option value="threads">Cannot start discussions; comments allowed</option>
+                      <option value="forum">Cannot post discussions or comments</option>
+                      <option value="account">Lock account and block sign-in</option>
+                    </select>
+                  </div>
+                  <div data-sanction-duration hidden>
+                    <label for="queue-thread-sanction-duration-{{ thread.pk }}">Duration in days</label>
+                    <input id="queue-thread-sanction-duration-{{ thread.pk }}" name="duration_days" type="number" min="1" max="365" placeholder="Leave blank for permanent">
+                  </div>
+                  <label for="queue-thread-sanction-reason-{{ thread.pk }}">Reason</label>
+                  <textarea id="queue-thread-sanction-reason-{{ thread.pk }}" name="reason" rows="3" maxlength="1000" required placeholder="Explain why this warning or ban is being issued"></textarea>
+                  <button type="submit" class="button danger">Record member action</button>
+                </form>
+              </div>
+            </dialog>
+        {% endif %}
+      </article>
+    {% empty %}
+      <p class="empty-state">No flagged discussions.</p>
+    {% endfor %}
+    {% include "forum_events/_moderation_pagination.html" with pagination=flagged_threads_pagination label="Flagged discussions pages" %}
+  </section>
+
+  <section class="moderation-section" aria-labelledby="flagged-comments-heading">
+    <h2 id="flagged-comments-heading">Flagged or hidden comments ({{ flagged_comments_count }})</h2>
+    {% for comment in flagged_comments %}
+      <article class="card moderation-item" id="flagged-comment-{{ comment.pk }}">
+        <div class="moderation-queue-item-heading">
+          <div>
+            <h3>Comment on “{{ comment.thread.title }}”</h3>
+            <p>By {{ comment.author|default:"Former member" }} · {{ comment.get_moderation_status_display }}</p>
+          </div>
+          <div class="moderation-queue-item-actions">
+            <a class="moderation-queue-icon-link" href="{% url 'forum:thread-detail' comment.thread_id %}#comment-{{ comment.pk }}" aria-label="Open flagged comment" title="Open flagged comment">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4h6v6M20 4l-9 9"/><path d="M18 13v6a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h6"/></svg>
+            </a>
+            <button type="button" class="moderation-queue-action-button" data-open-forum-dialog="queue-comment-action-{{ comment.pk }}" aria-haspopup="dialog">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 4.5 6v5.5c0 4.4 3.2 7.7 7.5 9.5 4.3-1.8 7.5-5.1 7.5-9.5V6L12 3Z"/><path d="m9 12 2 2 4-4"/></svg>
+              Moderate
+            </button>
+            {% if comment.author and comment.author != request.user %}
+              {% if comment.can_sanction_author %}
+                <button type="button" class="forum-member-action-icon-button" data-open-forum-dialog="queue-comment-member-action-{{ comment.pk }}" aria-haspopup="dialog" aria-label="Member action" title="Member action">
+                  <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 3 19 6v5c0 4.5-3 8-7 10-4-2-7-5.5-7-10V6l7-3Z"></path><path d="M12 8v4m0 3h.01"></path></svg>
+                </button>
+              {% else %}
+                <button type="button" class="forum-member-action-icon-button" disabled aria-label="Member action unavailable" title="Only superusers can sanction staff accounts">
+                  <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 3 19 6v5c0 4.5-3 8-7 10-4-2-7-5.5-7-10V6l7-3Z"></path><path d="M12 8v4m0 3h.01"></path></svg>
+                </button>
+              {% endif %}
+            {% endif %}
+          </div>
+        </div>
+        <blockquote>{{ comment.content|truncatechars:500 }}</blockquote>
+        {% if comment.moderation_reason %}<p class="moderation-reason">{{ comment.moderation_reason }}</p>{% endif %}
+        {% include "forum_events/_ai_moderation_suggestion.html" with suggestion=comment.ai_moderation_suggestion %}
+        <dialog class="forum-moderation-dialog" id="queue-comment-action-{{ comment.pk }}" aria-labelledby="queue-comment-action-title-{{ comment.pk }}">
+          <div class="forum-moderation-dialog-header">
+            <h2 id="queue-comment-action-title-{{ comment.pk }}">Moderate comment</h2>
+            <button type="button" class="forum-dialog-close" data-close-forum-dialog aria-label="Close">×</button>
+          </div>
+          <div class="forum-moderation-dialog-body">
+            <blockquote class="forum-moderation-preview">{{ comment.content|truncatechars:500 }}</blockquote>
+            <form class="moderation-action-form" method="post" action="{% url 'forum:moderate-content' 'comment' comment.pk %}" data-requires-lock-confirm data-lock-target="comment-replies"{% if comment.can_sanction_author %} data-member-action-followup="queue-comment-member-action-followup-{{ comment.pk }}" data-member-action-dialog="queue-comment-member-action-{{ comment.pk }}" data-member-action-comment-id="{{ comment.pk }}"{% endif %}>
+              {% csrf_token %}
+              <label for="comment-action-{{ comment.pk }}">Content action</label>
+              <select id="comment-action-{{ comment.pk }}" name="action" required>
+                <option value="hide">Hide from members</option>
+                <option value="delete">Delete permanently</option>
+                {% if not comment.parent_id %}
+                  <option value="lock">Lock comment replies</option>
+                  <option value="unlock">Unlock comment replies</option>
+                {% endif %}
+              </select>
+              <div data-moderation-reason-fields>
+                <label for="comment-reason-{{ comment.pk }}">Reason</label>
+                <select id="comment-reason-{{ comment.pk }}" name="reason">
+                  <option value="">Select a reason</option>
+                  {% for value, label in report_reasons %}<option value="{{ value }}">{{ label }}</option>{% endfor %}
+                </select>
+              </div>
+              <label for="comment-details-{{ comment.pk }}">Additional information</label>
+              <textarea id="comment-details-{{ comment.pk }}" name="details" rows="2" maxlength="1000" placeholder="Add any useful context"></textarea>
+              <button type="submit" class="button danger">Apply content action</button>
+            </form>
+          </div>
+        </dialog>
+        {% if comment.can_sanction_author %}
+          <dialog class="forum-moderation-dialog" id="queue-comment-member-action-followup-{{ comment.pk }}" aria-labelledby="queue-comment-member-action-followup-title-{{ comment.pk }}">
+            <div class="forum-moderation-dialog-header">
+              <h2 id="queue-comment-member-action-followup-title-{{ comment.pk }}">Member action for {{ comment.author }}</h2>
+              <button type="button" class="forum-dialog-close" data-close-forum-dialog aria-label="Close">×</button>
+            </div>
+            <div class="forum-moderation-dialog-body">
+              <p>Would you also like to issue a warning or ban after applying this comment action?</p>
+              {% include "forum_events/_member_sanction_history.html" with sanctions=comment.author.forum_sanctions_for_moderation %}
+              <div class="forum-dialog-actions">
+                <button type="button" class="button secondary" data-apply-content-only>Apply content action only</button>
+                <button type="button" class="button danger" data-apply-and-member-action>Apply and continue to member action</button>
+              </div>
+            </div>
+          </dialog>
+        {% endif %}
+        {% if comment.can_sanction_author %}
+            <dialog class="forum-moderation-dialog" id="queue-comment-member-action-{{ comment.pk }}" aria-labelledby="queue-comment-member-action-title-{{ comment.pk }}">
+              <div class="forum-moderation-dialog-header">
+                <h2 id="queue-comment-member-action-title-{{ comment.pk }}">Member action · {{ comment.author }}</h2>
+                <button type="button" class="forum-dialog-close" data-close-forum-dialog aria-label="Close">×</button>
+              </div>
+              <div class="forum-moderation-dialog-body">
+                <form class="sanction-form" method="post" action="{% url 'forum:moderation-sanction-create' comment.author_id %}">
+                  {% csrf_token %}
+                  <input type="hidden" name="next" value="{% url 'forum:moderation-queue' %}#flagged-comment-{{ comment.pk }}">
+                  <label for="queue-comment-sanction-kind-{{ comment.pk }}">Member action</label>
+                  <select id="queue-comment-sanction-kind-{{ comment.pk }}" name="kind" data-sanction-kind>
+                    <option value="warning">Issue warning</option>
+                    <option value="ban">Issue ban</option>
+                  </select>
+                  <div data-sanction-scope-wrapper hidden>
+                    <label for="queue-comment-sanction-scope-{{ comment.pk }}">Ban type</label>
+                    <select id="queue-comment-sanction-scope-{{ comment.pk }}" name="scope" data-sanction-scope>
+                      <option value="threads">Cannot start discussions; comments allowed</option>
+                      <option value="forum">Cannot post discussions or comments</option>
+                      <option value="account">Lock account and block sign-in</option>
+                    </select>
+                  </div>
+                  <div data-sanction-duration hidden>
+                    <label for="queue-comment-sanction-duration-{{ comment.pk }}">Duration in days</label>
+                    <input id="queue-comment-sanction-duration-{{ comment.pk }}" name="duration_days" type="number" min="1" max="365" placeholder="Leave blank for permanent">
+                  </div>
+                  <label for="queue-comment-sanction-reason-{{ comment.pk }}">Reason</label>
+                  <textarea id="queue-comment-sanction-reason-{{ comment.pk }}" name="reason" rows="3" maxlength="1000" required placeholder="Explain why this warning or ban is being issued"></textarea>
+                  <button type="submit" class="button danger">Record member action</button>
+                </form>
+              </div>
+            </dialog>
+        {% endif %}
+      </article>
+    {% empty %}
+      <p class="empty-state">No flagged comments.</p>
+    {% endfor %}
+    {% include "forum_events/_moderation_pagination.html" with pagination=flagged_comments_pagination label="Flagged comments pages" %}
+  </section>
+
+  <section class="moderation-section" aria-labelledby="sanctions-heading">
+    <h2 id="sanctions-heading">Recent warnings and forum bans</h2>
+    {% for sanction in recent_sanctions %}
+      <article class="card moderation-item">
+        <p><strong>{{ sanction.get_kind_display }}</strong>{% if sanction.kind == "ban" %} · {{ sanction.get_scope_display }}{% endif %} for {{ sanction.user }} · {{ sanction.created_at|date:"M j, Y, P" }}</p>
+        <p>{{ sanction.reason }}</p>
+        <p>{% if sanction.expires_at %}Expires {{ sanction.expires_at|date:"M j, Y, P" }}{% elif sanction.kind == "ban" and sanction.scope == "account" %}Permanent account lock{% elif sanction.kind == "ban" %}Permanent ban{% else %}No expiry{% endif %}</p>
+        {% if sanction.is_active %}
+          <form method="post" action="{% url 'forum:moderation-sanction-revoke' sanction.pk %}">
+            {% csrf_token %}
+            <button type="submit" class="button secondary">Revoke</button>
+          </form>
+        {% else %}
+          <p class="meta">Revoked or expired</p>
+        {% endif %}
+      </article>
+    {% empty %}
+      <p class="empty-state">No warnings or bans have been recorded.</p>
+    {% endfor %}
+    {% include "forum_events/_moderation_pagination.html" with pagination=sanctions_pagination label="Warnings and bans pages" %}
+  </section>
+
+  <section class="moderation-section" aria-labelledby="event-candidates-heading">
+    <h2 id="event-candidates-heading">Possible events detected in discussions</h2>
+    <p>Suggestions are never published automatically. Confirm dates and details before promoting.</p>
+    {% for candidate in event_candidates %}
+      <article class="card moderation-item">
+        <h3>{{ candidate.suggested_title }}</h3>
+        <p>Source: <a href="{% url 'forum:thread-detail' candidate.source_thread_id %}">{{ candidate.source_thread.title }}</a></p>
+        <p>Detected date: {{ candidate.date_text|default:"Not parsed" }} · Confidence: {{ candidate.confidence|floatformat:0 }}%</p>
+        {% if candidate.location_hint %}<p>Possible location: {{ candidate.location_hint }}</p>{% endif %}
+        <form class="event-promotion-form" method="post" action="{% url 'forum:moderation-event-promote' candidate.pk %}">
+          {% csrf_token %}
+          <label for="candidate-title-{{ candidate.pk }}">Confirmed event title</label>
+          <input id="candidate-title-{{ candidate.pk }}" name="title" value="{{ candidate.suggested_title }}" maxlength="200" required>
+          <label for="candidate-start-{{ candidate.pk }}">Start</label>
+          <input id="candidate-start-{{ candidate.pk }}" name="event_start" type="datetime-local" required>
+          <label for="candidate-end-{{ candidate.pk }}">End</label>
+          <input id="candidate-end-{{ candidate.pk }}" name="event_end" type="datetime-local" required>
+          <label for="candidate-location-{{ candidate.pk }}">Confirmed location</label>
+          <input id="candidate-location-{{ candidate.pk }}" name="location" value="{{ candidate.location_hint }}" maxlength="255">
+          <button type="submit">Create event</button>
+        </form>
+        <form method="post" action="{% url 'forum:moderation-event-dismiss' candidate.pk %}">
+          {% csrf_token %}
+          <button type="submit" class="button secondary">Dismiss suggestion</button>
+        </form>
+      </article>
+    {% empty %}
+      <p class="empty-state">No event suggestions at the moment.</p>
+    {% endfor %}
+    {% include "forum_events/_moderation_pagination.html" with pagination=event_candidates_pagination label="Possible events pages" %}
+  </section>
+
+  <section class="moderation-section" aria-labelledby="action-log-heading">
+    <h2 id="action-log-heading">Recent moderation actions</h2>
+    <ul>
+      {% for action in recent_actions %}
+        <li>{{ action.get_kind_display }} · {{ action.moderator|default:"Former moderator" }} · {{ action.created_at|date:"M j, Y, P" }}{% if action.reason %} · {{ action.reason }}{% endif %}</li>
+      {% empty %}
+        <li>No moderation actions have been recorded.</li>
+      {% endfor %}
+    </ul>
+    {% include "forum_events/_moderation_pagination.html" with pagination=actions_pagination label="Moderation actions pages" %}
+  </section>
+{% endblock %}
+{% block extra_scripts %}
+  {{ block.super }}
+  <script src="{% static 'js/forum_moderation.js' %}" defer></script>
+  <script src="{% static 'Forum_Events/js/moderation_queue.js' %}" defer></script>
+{% endblock %}

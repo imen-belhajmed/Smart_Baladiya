@@ -1,9 +1,10 @@
 import hashlib
 from datetime import timedelta
+from tempfile import TemporaryDirectory
 
 from django.contrib.auth import get_user_model
 from django.core.files.uploadedfile import SimpleUploadedFile
-from django.test import TestCase
+from django.test import TestCase, override_settings
 from django.urls import reverse
 from django.utils import timezone
 
@@ -16,6 +17,12 @@ PDF = b"%PDF-1.4 document officiel"
 
 class DemandesTests(TestCase):
     def setUp(self):
+        self.media_directory = TemporaryDirectory()
+        self.addCleanup(self.media_directory.cleanup)
+        media_settings = override_settings(MEDIA_ROOT=self.media_directory.name)
+        media_settings.enable()
+        self.addCleanup(media_settings.disable)
+
         self.citoyen = User.objects.create_user('citoyen', password='x', role='citoyen')
         self.autre = User.objects.create_user('autre', password='x', role='citoyen')
         self.agent = User.objects.create_user('agent', password='x', role='agent')
@@ -27,13 +34,36 @@ class DemandesTests(TestCase):
     # ---------- CRUD citoyen
     def test_creation_estime_delai_et_notifie(self):
         self.client.force_login(self.citoyen)
-        r = self.client.post(reverse('demandes:creer'), {'type_document': 'extrait_naissance', 'motif': 'x'})
+        r = self.client.post(
+            reverse('demandes:creer'),
+            {
+                'type_document': 'extrait_naissance',
+                'motif': 'x',
+                'piece_jointe': SimpleUploadedFile(
+                    'justificatif.pdf',
+                    PDF,
+                    content_type='application/pdf',
+                ),
+            },
+        )
         d = DemandeAdministrative.objects.get()
         self.assertRedirects(r, reverse('demandes:detail', args=[d.pk]))
         self.assertGreaterEqual(d.delai_estime_heures, 1)
         self.assertIsNotNone(d.date_prevue)
         self.assertTrue(Notification.objects.filter(destinataire=self.citoyen).exists())
         self.assertTrue(Notification.objects.filter(destinataire=self.agent).exists())
+
+    def test_creation_requires_justificatif(self):
+        self.client.force_login(self.citoyen)
+
+        response = self.client.post(
+            reverse('demandes:creer'),
+            {'type_document': 'extrait_naissance', 'motif': 'x'},
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertTrue(response.context['form'].has_error('piece_jointe'))
+        self.assertFalse(DemandeAdministrative.objects.exists())
 
     def test_citoyen_ne_voit_que_ses_demandes(self):
         mine = self.demande(motif='la mienne')
@@ -43,6 +73,29 @@ class DemandesTests(TestCase):
         self.assertEqual(list(r.context['demandes']), [mine])
         other = DemandeAdministrative.objects.get(citoyen=self.autre)
         self.assertEqual(self.client.get(reverse('demandes:detail', args=[other.pk])).status_code, 403)
+
+    def test_piece_jointe_download_is_limited_to_owner_and_agents(self):
+        demande = self.demande(
+            piece_jointe=SimpleUploadedFile(
+                'justificatif.pdf',
+                PDF,
+                content_type='application/pdf',
+            ),
+        )
+        url = reverse('demandes:piece_jointe', args=[demande.pk])
+
+        self.client.force_login(self.citoyen)
+        response = self.client.get(url)
+        self.assertEqual(response.status_code, 200)
+        response.close()
+
+        self.client.force_login(self.autre)
+        self.assertEqual(self.client.get(url).status_code, 403)
+
+        self.client.force_login(self.agent)
+        response = self.client.get(url)
+        self.assertEqual(response.status_code, 200)
+        response.close()
 
     def test_modifier_et_annuler_seulement_en_attente(self):
         d = self.demande()
@@ -85,6 +138,25 @@ class DemandesTests(TestCase):
         self.assertNotContains(r, 'Mes demandes')
         self.assertEqual(self.client.get(reverse('demandes:tableau_agent')).status_code, 200)
 
+    def test_roles_metiers_non_concernes_ne_peuvent_pas_entrer_dans_demandes(self):
+        for role in (
+            User.Role.COMMERCANT,
+            User.Role.CONTROLEUR,
+            User.Role.MODERATEUR,
+            User.Role.COLLECTE,
+        ):
+            with self.subTest(role=role):
+                account = User.objects.create_user(
+                    username=f'role-{role}',
+                    password='x',
+                    role=role,
+                )
+                self.client.force_login(account)
+                response = self.client.get(reverse('demandes:accueil'))
+                self.assertRedirects(response, reverse('accounts:dashboard'))
+                response = self.client.get(reverse('demandes:liste'))
+                self.assertRedirects(response, reverse('accounts:dashboard'))
+
     def test_visiteur_non_connecte(self):
         self.assertEqual(self.client.get(reverse('demandes:accueil')).status_code, 302)
         self.assertEqual(self.client.get(reverse('demandes:liste')).status_code, 302)
@@ -97,6 +169,43 @@ class DemandesTests(TestCase):
         self.assertEqual(r.status_code, 200)
         d.refresh_from_db()
         self.assertEqual(d.statut, 'en_attente')
+
+    def test_agent_peut_rejeter_une_demande_et_notifier_le_citoyen(self):
+        demande = self.demande()
+        self.client.force_login(self.agent)
+
+        response = self.client.post(
+            reverse('demandes:traiter_demande', args=[demande.pk]),
+            {'statut': 'rejetee', 'commentaire_agent': 'Pièce manquante.'},
+        )
+
+        self.assertRedirects(response, reverse('demandes:tableau_agent'))
+        demande.refresh_from_db()
+        self.assertEqual(demande.statut, 'rejetee')
+        self.assertEqual(demande.commentaire_agent, 'Pièce manquante.')
+        self.assertTrue(
+            Notification.objects.filter(
+                destinataire=self.citoyen,
+                message__contains='Rejetée',
+            ).exists()
+        )
+
+    def test_document_delivre_ne_peut_pas_etre_telecharge_avant_validation(self):
+        demande = self.demande(
+            statut='en_cours',
+            document_delivre=SimpleUploadedFile(
+                'acte.pdf',
+                PDF,
+                content_type='application/pdf',
+            ),
+        )
+        self.client.force_login(self.citoyen)
+
+        response = self.client.get(
+            reverse('demandes:telecharger', args=[demande.pk]),
+        )
+
+        self.assertEqual(response.status_code, 404)
 
     def valider(self, d):
         self.client.force_login(self.agent)
@@ -114,7 +223,9 @@ class DemandesTests(TestCase):
         self.assertEqual(d.agent_traitant, self.agent)
         self.assertEqual(Notification.objects.filter(destinataire=self.citoyen).count(), avant + 1)
         self.client.force_login(self.citoyen)
-        self.assertEqual(self.client.get(reverse('demandes:telecharger', args=[d.pk])).status_code, 200)
+        response = self.client.get(reverse('demandes:telecharger', args=[d.pk]))
+        self.assertEqual(response.status_code, 200)
+        response.close()
         self.client.force_login(self.autre)
         self.assertEqual(self.client.get(reverse('demandes:telecharger', args=[d.pk])).status_code, 403)
 
@@ -157,6 +268,37 @@ class DemandesTests(TestCase):
             self.demande(type_document='autre')
         self.assertGreater(services.estimer_delai_heures('autre'), services.DELAIS_BASE_HEURES['autre'])
 
+    def test_estimation_utilise_une_mediane_robuste_aux_delais_extremes(self):
+        maintenant = timezone.now()
+        for heures in (2, 3, 100):
+            demande = self.demande(
+                type_document='legalisation',
+                statut='validee',
+            )
+            DemandeAdministrative.objects.filter(pk=demande.pk).update(
+                date_creation=maintenant - timedelta(hours=heures),
+                date_mise_a_jour=maintenant,
+            )
+
+        self.assertEqual(services.estimer_delai_heures('legalisation'), 2)
+
+    def test_charge_est_ajustee_selon_le_nombre_d_agents_actifs(self):
+        for _ in range(6):
+            self.demande(type_document='autre')
+
+        avec_un_agent = services.estimer_delai_heures('autre')
+        User.objects.create_user('second-agent', password='x', role='agent')
+        avec_deux_agents = services.estimer_delai_heures('autre')
+
+        self.assertEqual(
+            avec_un_agent,
+            services.DELAIS_BASE_HEURES['autre'] + 2,
+        )
+        self.assertEqual(
+            avec_deux_agents,
+            services.DELAIS_BASE_HEURES['autre'] + 1,
+        )
+
     def test_retard_notifie_une_seule_fois(self):
         d = self.demande()
         DemandeAdministrative.objects.filter(pk=d.pk).update(date_prevue=timezone.now() - timedelta(hours=1))
@@ -172,5 +314,7 @@ class DemandesTests(TestCase):
         non_lues = self.citoyen.notifications_demandes.filter(lue=False).count()
         self.assertGreater(non_lues, 0)
         self.assertContains(self.client.get(reverse('demandes:accueil')), f'>{non_lues}</span>')
-        self.client.get(reverse('demandes:notifications'))
+        response = self.client.get(reverse('demandes:notifications'))
+        self.assertContains(response, 'class="dm-notifications"')
+        self.assertContains(response, 'class="card dm-notif non-lue"')
         self.assertEqual(self.citoyen.notifications_demandes.filter(lue=False).count(), 0)

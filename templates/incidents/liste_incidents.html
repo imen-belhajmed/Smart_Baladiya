@@ -8,8 +8,21 @@
 <div class="incidents-page">
     <div class="incidents-toolbar">
         <h2>Incidents signalés</h2>
-        <a href="{% url 'incidents:ajouter' %}" class="btn">+ Signaler un incident</a>
+        <div class="incident-actions">
+            <a href="{% url 'incidents:carte' %}" class="btn btn-petit">🗺 Voir la carte</a>
+            <a href="{% url 'incidents:ajouter' %}" class="btn">+ Signaler un incident</a>
+        </div>
     </div>
+
+    {% if user.is_staff and compteurs.tout %}
+        <p class="alerte-ia">
+            ⚠ {{ compteurs.tout }} incident{{ compteurs.tout|pluralize }} à vérifier
+            {% if compteurs.doublons and not verif %}
+                · {{ compteurs.doublons }} doublon{{ compteurs.doublons|pluralize }} masqué{{ compteurs.doublons|pluralize }} de la liste
+            {% endif %}
+            {% if verif != "tout" %}— <a href="?verif=tout">les afficher</a>{% endif %}
+        </p>
+    {% endif %}
 
     <form method="get" class="incidents-filtres">
         <select name="statut">
@@ -25,6 +38,16 @@
                 <option value="{{ c.pk }}" {% if c.pk|stringformat:"s" == categorie_active %}selected{% endif %}>{{ c.nom }}</option>
             {% endfor %}
         </select>
+
+        {% if user.is_staff %}
+            <select name="verif">
+                <option value="">Liste normale (sans doublons)</option>
+                <option value="tout" {% if verif == "tout" %}selected{% endif %}>À vérifier ({{ compteurs.tout }})</option>
+                <option value="doublons" {% if verif == "doublons" %}selected{% endif %}>Doublons possibles ({{ compteurs.doublons }})</option>
+                <option value="photo" {% if verif == "photo" %}selected{% endif %}>Photos hors sujet ({{ compteurs.photo }})</option>
+                <option value="categorie" {% if verif == "categorie" %}selected{% endif %}>Catégorie différente de l'IA ({{ compteurs.categorie }})</option>
+            </select>
+        {% endif %}
 
         <button type="submit" class="btn btn-petit">Filtrer</button>
         <a href="{% url 'incidents:list' %}" class="btn btn-petit">Réinitialiser</a>
@@ -46,7 +69,25 @@
             <tbody>
             {% for i in incidents %}
                 <tr>
-                    <td>{{ i.titre }}</td>
+                    <td>
+                        {{ i.titre }}
+                        {% if user.is_staff %}
+                            {% if i.photo_pertinente == False %}
+                                <br><small class="alerte-ia">⚠ Photo possiblement hors sujet</small>
+                            {% endif %}
+                            {% if i.categorie_divergente %}
+                                <br><small class="alerte-ia">⚠ L'IA suggère : {{ i.categorie_ia }} ({{ i.confiance_ia }} %)</small>
+                            {% endif %}
+                            {% with original=i.doublon_actif %}
+                                {% if original %}
+                                    <br><small class="alerte-ia">🔁 Doublon possible de « <a href="{% url 'incidents:detail' original.pk %}">{{ original.titre }}</a> » ({{ i.confiance_doublon }} %)</small>
+                                {% endif %}
+                            {% endwith %}
+                            {% if i.nb_similaires %}
+                                <br><small class="alerte-ia">👥 {{ i.nb_similaires }} signalement{{ i.nb_similaires|pluralize }} similaire{{ i.nb_similaires|pluralize }}</small>
+                            {% endif %}
+                        {% endif %}
+                    </td>
                     <td>{{ i.categorie }}</td>
                     <td><span class="badge-statut statut-{{ i.statut }}">{{ i.get_statut_display }}</span></td>
                     <td>{{ i.date_signalement|date:"d/m/Y H:i" }}</td>

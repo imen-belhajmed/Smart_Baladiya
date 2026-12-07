@@ -1,6 +1,11 @@
 {% extends "forum_events/base.html" %}
+{% load static %}
 {% load forum_formatting %}
-{% block title %}{% if profile.is_superuser %}Admin{% else %}{{ profile.username }}{% endif %}{% endblock %}
+{% block title %}{% if profile.is_superuser %}Admin{% else %}{{ profile.username }}{% endif %}{% if profile_section == "threads" %} · Threads{% elif profile_section == "comments" %} · Comments{% endif %}{% endblock %}
+{% block extra_scripts %}
+  {{ block.super }}
+  <script src="{% static 'js/forum_moderation.js' %}" defer></script>
+{% endblock %}
 {% block content %}
   <h1>{% if profile.is_superuser %}Admin{% else %}{{ profile.username }}{% endif %}</h1>
   <p>Member since {{ profile.date_joined|date:"M j, Y" }}</p>
@@ -9,33 +14,97 @@
   {% else %}
     <p>No profile picture uploaded.</p>
   {% endif %}
+  {% if can_view_sanction_history %}
+    <section class="card member-profile-sanctions" aria-labelledby="profile-sanctions-heading">
+      <h2 id="profile-sanctions-heading">Warning and ban history</h2>
+      {% include "forum_events/_member_sanction_history.html" with sanctions=profile_sanctions hide_title=True %}
+    </section>
+  {% endif %}
+  {% if profile_section %}
+    <p><a href="{% url 'forum:profile' profile.username %}">Back to profile</a></p>
+  {% endif %}
+  <nav class="profile-activity-actions" aria-label="Member activity">
+    <a class="profile-activity-button{% if profile_section == 'threads' %} is-active{% endif %}" href="{% url 'forum:profile-threads' profile.username %}" aria-label="View threads ({{ profile_thread_count }})" title="Threads"{% if profile_section == "threads" %} aria-current="page"{% endif %}>
+      <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M6 3h8l4 4v14H6z"/><path d="M14 3v5h5M9 12h6M9 16h6"/></svg>
+      <span class="profile-activity-count" aria-hidden="true">{{ profile_thread_count }}</span>
+    </a>
+    <a class="profile-activity-button{% if profile_section == 'comments' %} is-active{% endif %}" href="{% url 'forum:profile-comments' profile.username %}" aria-label="View comments ({{ profile_comment_count }})" title="Comments"{% if profile_section == "comments" %} aria-current="page"{% endif %}>
+      <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 5h16v12H9l-5 4V5Z"/><path d="M8 10h8M8 14h5"/></svg>
+      <span class="profile-activity-count" aria-hidden="true">{{ profile_comment_count }}</span>
+    </a>
+  </nav>
+  {% if can_moderate_profile %}
+    {% if can_sanction_profile %}
+      <button type="button" class="forum-member-action-icon-button" data-open-forum-dialog="profile-member-action" aria-haspopup="dialog" aria-label="Member action" title="Member action">
+        <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 3 19 6v5c0 4.5-3 8-7 10-4-2-7-5.5-7-10V6l7-3Z"></path><path d="M12 8v4m0 3h.01"></path></svg>
+      </button>
+    {% else %}
+      <button type="button" class="forum-member-action-icon-button" disabled aria-label="Member action unavailable" title="Only superusers can sanction staff accounts">
+        <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 3 19 6v5c0 4.5-3 8-7 10-4-2-7-5.5-7-10V6l7-3Z"></path><path d="M12 8v4m0 3h.01"></path></svg>
+      </button>
+    {% endif %}
+  {% endif %}
+  {% if can_sanction_profile %}
+    <dialog class="forum-moderation-dialog" id="profile-member-action" aria-labelledby="profile-member-action-title"{% if request.GET.open_member_action == "1" %} data-open-on-load{% endif %}>
+      <div class="forum-moderation-dialog-header">
+        <h2 id="profile-member-action-title">Member action · {{ profile }}</h2>
+        <button type="button" class="forum-dialog-close" data-close-forum-dialog aria-label="Close">×</button>
+      </div>
+      <div class="forum-moderation-dialog-body">
+        <form class="sanction-form" method="post" action="{% url 'forum:moderation-sanction-create' profile.pk %}">
+          {% csrf_token %}
+          <input type="hidden" name="next" value="{% url 'forum:profile' profile.username %}">
+          <label for="profile-sanction-kind">Member action</label>
+          <select id="profile-sanction-kind" name="kind" data-sanction-kind>
+            <option value="warning">Issue warning</option>
+            <option value="ban">Issue ban</option>
+          </select>
+          <div data-sanction-scope-wrapper hidden>
+            <label for="profile-sanction-scope">Ban type</label>
+            <select id="profile-sanction-scope" name="scope" data-sanction-scope>
+              <option value="threads">Cannot start discussions; comments allowed</option>
+              <option value="forum">Cannot post discussions or comments</option>
+              <option value="account">Lock account and block sign-in</option>
+            </select>
+          </div>
+          <div data-sanction-duration hidden>
+            <label for="profile-sanction-duration">Duration in days</label>
+            <input id="profile-sanction-duration" name="duration_days" type="number" min="1" max="365" placeholder="Leave blank for permanent">
+          </div>
+          <label for="profile-sanction-reason">Reason</label>
+          <textarea id="profile-sanction-reason" name="reason" rows="3" maxlength="1000" required placeholder="Explain why this warning or ban is being issued"></textarea>
+          <button type="submit" class="button danger">Record member action</button>
+        </form>
+      </div>
+    </dialog>
+  {% endif %}
   {% if user.is_authenticated %}
     {% if user.pk == profile.pk %}
       <p><a href="{% url 'accounts:profile-edit' %}">Edit profile</a></p>
       <p><a class="button danger" href="{% url 'accounts:delete-account' %}">Delete account</a></p>
     {% endif %}
   {% endif %}
-  <p>{{ profile_threads.count }} thread{{ profile_threads.count|pluralize }} · {{ profile_comments.count }} comment{{ profile_comments.count|pluralize }}</p>
-
-  <section>
-    <h2>Threads</h2>
-    {% for thread in profile_threads %}
-      {% include "forum_events/_thread_card.html" %}
-    {% empty %}
-      <p>This member has not created any threads.</p>
-    {% endfor %}
-  </section>
-
-  <section>
-    <h2>Comments</h2>
-    {% for comment in profile_comments %}
-      <article class="card">
-        <p>On <a href="{% url 'forum:thread-detail' comment.thread.pk %}">{{ comment.thread.title }}</a></p>
-        <div class="thread-content">{{ comment.content|forum_markdown }}</div>
-        <div class="meta">{{ comment.created_at|date:"M j, Y, P" }}</div>
-      </article>
-    {% empty %}
-      <p>This member has not commented yet.</p>
-    {% endfor %}
-  </section>
+  {% if profile_section == "threads" %}
+    <section id="member-threads" aria-labelledby="member-threads-heading">
+      <h2 id="member-threads-heading">Threads by {% if profile.is_superuser %}Admin{% else %}{{ profile.username }}{% endif %}</h2>
+      {% for thread in profile_threads %}
+        {% include "forum_events/_thread_card.html" %}
+      {% empty %}
+        <p>This member has not created any threads.</p>
+      {% endfor %}
+    </section>
+  {% elif profile_section == "comments" %}
+    <section id="member-comments" aria-labelledby="member-comments-heading">
+      <h2 id="member-comments-heading">Comments by {% if profile.is_superuser %}Admin{% else %}{{ profile.username }}{% endif %}</h2>
+      {% for comment in profile_comments %}
+        <article class="card">
+          <p>On <a href="{% url 'forum:thread-detail' comment.thread.pk %}">{{ comment.thread.title }}</a></p>
+          <div class="thread-content">{{ comment.content|forum_markdown }}</div>
+          <div class="meta">{{ comment.created_at|date:"M j, Y, P" }}</div>
+        </article>
+      {% empty %}
+        <p>This member has not commented yet.</p>
+      {% endfor %}
+    </section>
+  {% endif %}
 {% endblock %}

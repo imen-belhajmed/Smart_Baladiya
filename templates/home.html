@@ -1,8 +1,77 @@
 {% extends 'base.html' %}
-{% block title %}Accueil{% endblock %}
+{% load static %}
+{% block title %}Votre commune, à portée de clic{% endblock %}
 {% block content %}
-<section class="hero">
-    <h1>Les services de votre commune, en ligne.</h1>
-    <p>Demandez un document, signalez un incident, suivez les actualités de la municipalité sans vous déplacer.</p>
+<section class="home-hero">
+    <div class="home-hero-copy">
+        <span class="eyebrow"><span class="eyebrow-dot"></span> Le service public, autrement</span>
+        <h1>Votre commune.<br><span>Plus proche que jamais.</span></h1>
+        <p>Des espaces dédiés aux citoyens, commerçants et équipes municipales, avec les informations locales accessibles à tous.</p>
+        <div class="hero-actions">
+            <a class="btn btn-hero" href="#services">Voir les actualités <span aria-hidden="true">→</span></a>
+            <a class="hero-secondary-link" href="{% url 'accounts:login' %}">J’ai déjà un compte</a>
+        </div>
+        <div class="hero-trust"><span aria-hidden="true">✓</span> Un espace de travail adapté à chaque rôle</div>
+    </div>
+    <div class="home-hero-art" aria-hidden="true">
+        <div class="city-orbit orbit-one"></div>
+        <div class="city-orbit orbit-two"></div>
+        <div class="city-halo"></div>
+        <div class="city-card city-card-main">
+            <img src="{% static 'demandes/logo.svg' %}" alt="" width="62" height="62">
+            <span class="city-card-label">VOTRE ESPACE MUNICIPAL</span>
+            <strong>La ville en un clic</strong>
+            <span class="city-status"><i></i> Services disponibles</span>
+        </div>
+        <div class="city-card city-card-float"><span class="city-icon">↗</span><span><strong>En ligne</strong><small>24h / 24, 7j / 7</small></span></div>
+        <div class="city-spark spark-one"></div><div class="city-spark spark-two"></div>
+    </div>
+</section>
+
+<section class="role-section" aria-labelledby="role-title">
+    <div class="section-intro">
+        <span class="eyebrow eyebrow-dark">Commencez ici</span>
+        <h2 id="role-title">Choisissez votre espace</h2>
+        <p>Chaque acteur de la ville a les outils adaptés à son rôle.</p>
+    </div>
+    {% if user.is_authenticated %}
+        <div class="role-signed-in">
+            <span class="role-signed-icon" aria-hidden="true">✓</span>
+            <div><strong>Vous êtes connecté en tant que {{ user.get_role_display }}.</strong><p>Accédez à votre profil pour consulter vos informations.</p></div>
+            <a class="btn btn-bleu" href="{% url 'accounts:dashboard' %}">Mon espace <span aria-hidden="true">→</span></a>
+        </div>
+    {% else %}
+        <form class="role-picker" action="{% url 'accounts:register' %}" method="get">
+            <label for="home-role">Je souhaite rejoindre la plateforme en tant que</label>
+            <div class="role-picker-controls">
+                <select id="home-role" name="role">
+                    {% for value, label in role_choices %}
+                        <option value="{{ value }}">{{ label }}</option>
+                    {% endfor %}
+                </select>
+                <button class="btn btn-bleu" type="submit">Continuer <span aria-hidden="true">→</span></button>
+            </div>
+            <p class="role-note">Le rôle choisi est actif dès la création du compte. Le rôle administrateur reste réservé au personnel habilité.</p>
+        </form>
+    {% endif %}
+</section>
+
+<section class="services-section" id="services" aria-labelledby="services-title">
+    <div class="section-heading">
+        <div><span class="eyebrow eyebrow-dark">Information publique</span><h2 id="services-title">À la une de votre commune</h2></div>
+        <p>Les services de travail sont accessibles depuis l’espace correspondant à votre rôle.</p>
+    </div>
+    <div class="service-grid public-service-grid">
+        <a class="service-card" href="{% url 'actualites:list' %}"><span class="service-icon service-icon-amber" aria-hidden="true">◉</span><span class="service-label">INFORMATION</span><h3>Actualités & alertes</h3><p>Restez informé des nouvelles et alertes de votre commune.</p><span class="service-arrow" aria-hidden="true">↗</span></a>
+    </div>
+</section>
+
+<section class="home-bottom-cta">
+    <div><span class="eyebrow">Prêt à commencer ?</span><h2>Votre commune est à vos côtés.</h2><p>Créez votre compte et choisissez le rôle qui correspond à votre activité.</p></div>
+    {% if user.is_authenticated %}
+        <a class="btn btn-hero" href="{% url 'accounts:dashboard' %}">Voir mon espace <span aria-hidden="true">→</span></a>
+    {% else %}
+        <a class="btn btn-hero" href="{% url 'accounts:register' %}">Créer mon compte <span aria-hidden="true">→</span></a>
+    {% endif %}
 </section>
 {% endblock %}

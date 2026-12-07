@@ -30,8 +30,8 @@
       <span class="thread-author">
         {% if thread.author %}By <a href="{% url 'forum:profile' thread.author.username %}">{% if thread.author.is_superuser %}Admin{% else %}{{ thread.author }}{% endif %}</a>{% else %}Community member{% endif %}
       </span>
-      <a class="comment-count" href="{% url 'forum:thread-detail' thread.pk %}#comments" aria-label="{{ thread.comments.count }} comment{{ thread.comments.count|pluralize }}">
-        <span class="comment-icon" aria-hidden="true"></span>{{ thread.comments.count }} comment{{ thread.comments.count|pluralize }}
+      <a class="comment-count" href="{% url 'forum:thread-detail' thread.pk %}#comments" aria-label="{{ thread.visible_comment_count }} comment{{ thread.visible_comment_count|pluralize }}">
+        <span class="comment-icon" aria-hidden="true"></span>{{ thread.visible_comment_count }} comment{{ thread.visible_comment_count|pluralize }}
       </a>
     </div>
   </div>

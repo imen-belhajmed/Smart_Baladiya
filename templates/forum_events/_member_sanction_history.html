@@ -1,0 +1,21 @@
+{% if not hide_title %}<h3>Warning and ban history</h3>{% endif %}
+{% if sanctions %}
+  <ul class="member-sanction-history">
+    {% for sanction in sanctions %}
+      <li>
+        <strong>{{ sanction.get_kind_display }}{% if sanction.kind == "ban" %} · {{ sanction.get_scope_display }}{% endif %}</strong>
+        · {{ sanction.created_at|date:"M j, Y, P" }} · Issued by {{ sanction.moderator|default:"Former moderator" }}<br>
+        {{ sanction.reason }}
+        {% if sanction.revoked_at %}
+          <br>Revoked {{ sanction.revoked_at|date:"M j, Y, P" }}{% if sanction.revoked_by %} by {{ sanction.revoked_by }}{% endif %}
+        {% elif sanction.is_active %}
+          {% if sanction.expires_at %}<br>Active until {{ sanction.expires_at|date:"M j, Y, P" }}{% elif sanction.kind == "ban" %}<br>Active · Permanent{% else %}<br>Active{% endif %}
+        {% else %}
+          <br>Expired
+        {% endif %}
+      </li>
+    {% endfor %}
+  </ul>
+{% else %}
+  <p>No previous warnings or bans.</p>
+{% endif %}

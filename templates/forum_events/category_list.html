@@ -10,7 +10,7 @@
       <div class="meta">
         Discussions: {% if category.allow_discussions %}allowed{% else %}disabled{% endif %}
         · Events: {% if category.allow_events %}allowed{% else %}disabled{% endif %}
-        · {{ category.threads.count }} thread{{ category.threads.count|pluralize }}
+        · {{ category.visible_thread_count }} thread{{ category.visible_thread_count|pluralize }}
       </div>
       {% if user.is_staff %}
         <div class="actions">

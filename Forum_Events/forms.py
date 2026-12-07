@@ -2,7 +2,16 @@ from django import forms
 from django.core.exceptions import ValidationError
 from django.db.models import Q
 
-from .models import Category, Comment, MemberProfile, Thread, ThreadMedia
+from .models import (
+    Category,
+    Comment,
+    ContentReport,
+    ForumSanction,
+    MemberProfile,
+    ModerationRule,
+    Thread,
+    ThreadMedia,
+)
 
 MAX_MEDIA_FILES_PER_POST = 10
 MAX_VIDEO_LINKS_PER_POST = 5
@@ -166,6 +175,118 @@ class CommentForm(forms.ModelForm):
                 attrs={"rows": 8, "class": "rich-text-input"}
             ),
         }
+
+
+class ContentReportForm(forms.Form):
+    reason = forms.ChoiceField(choices=ContentReport.Reason.choices)
+    details = forms.CharField(
+        required=False,
+        max_length=500,
+        widget=forms.Textarea(attrs={"rows": 3, "maxlength": 500}),
+    )
+
+
+class ModerationNoteForm(forms.Form):
+    content = forms.CharField(widget=forms.Textarea(attrs={"rows": 3}))
+
+
+class ModerationRuleForm(forms.ModelForm):
+    class Meta:
+        model = ModerationRule
+        fields = ["phrase", "reason", "is_active"]
+
+
+class ModerationContentActionForm(forms.Form):
+    action = forms.ChoiceField(
+        choices=[
+            ("approve", "Approve"),
+            ("hide", "Hide"),
+            ("restore", "Restore"),
+            ("edit", "Replace content"),
+            ("delete", "Delete"),
+            ("lock", "Lock discussion or comment"),
+            ("unlock", "Unlock discussion or comment"),
+        ]
+    )
+    reason = forms.ChoiceField(
+        choices=[("", "Select a reason"), *ContentReport.Reason.choices],
+        required=False,
+    )
+    details = forms.CharField(
+        required=False,
+        max_length=1000,
+        widget=forms.Textarea(attrs={"rows": 3, "maxlength": 1000}),
+    )
+
+    def clean(self):
+        cleaned_data = super().clean()
+        if cleaned_data.get("action") in {"hide", "delete"} and not cleaned_data.get("reason"):
+            self.add_error("reason", "Choose a reason for this action.")
+        if cleaned_data.get("action") == "edit" and not cleaned_data.get(
+            "details", ""
+        ).strip():
+            self.add_error("details", "Provide the replacement discussion content.")
+        return cleaned_data
+
+
+class ForumSanctionForm(forms.Form):
+    kind = forms.ChoiceField(choices=ForumSanction.Kind.choices)
+    scope = forms.ChoiceField(
+        choices=ForumSanction.Scope.choices,
+        required=False,
+    )
+    reason = forms.CharField(
+        max_length=1000,
+        widget=forms.Textarea(attrs={"rows": 3}),
+    )
+    duration_days = forms.IntegerField(
+        required=False,
+        min_value=1,
+        max_value=365,
+        help_text="Leave blank for a permanent ban.",
+    )
+
+    def clean(self):
+        cleaned_data = super().clean()
+        if (
+            cleaned_data.get("kind") == ForumSanction.Kind.BAN
+            and not cleaned_data.get("scope")
+        ):
+            self.add_error("scope", "Choose a ban type.")
+        if cleaned_data.get("kind") == ForumSanction.Kind.WARNING and cleaned_data.get(
+            "duration_days"
+        ):
+            self.add_error(
+                "duration_days", "Warnings do not have a ban duration."
+            )
+        return cleaned_data
+
+
+class EventPromotionForm(forms.Form):
+    title = forms.CharField(max_length=200)
+    event_start = forms.DateTimeField(
+        widget=forms.DateTimeInput(
+            attrs={"type": "datetime-local"},
+            format="%Y-%m-%dT%H:%M",
+        ),
+        input_formats=["%Y-%m-%dT%H:%M"],
+    )
+    event_end = forms.DateTimeField(
+        widget=forms.DateTimeInput(
+            attrs={"type": "datetime-local"},
+            format="%Y-%m-%dT%H:%M",
+        ),
+        input_formats=["%Y-%m-%dT%H:%M"],
+    )
+    location = forms.CharField(max_length=255, required=False)
+
+    def clean(self):
+        cleaned_data = super().clean()
+        start = cleaned_data.get("event_start")
+        end = cleaned_data.get("event_end")
+        if start and end and end <= start:
+            self.add_error("event_end", "The event end must be after its start.")
+        return cleaned_data
 
 
 class MemberProfileForm(forms.ModelForm):

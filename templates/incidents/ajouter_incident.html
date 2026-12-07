@@ -4,17 +4,141 @@
 
 {% block content %}
 <link rel="stylesheet" href="{% static 'css/incidents.css' %}">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<style>
+    #carte-choix { height: 340px; border: 1px solid #c9c9c9; border-radius: 8px; margin: .5rem 0; position: relative; z-index: 0; }
+    .position-texte { color: #555; font-size: .9rem; margin: .3rem 0; }
+    .erreur-position { color: #b00020; font-weight: 600; }
+</style>
 
 <div class="incidents-page">
     <h2>Signaler un incident</h2>
 
-    <form method="post" enctype="multipart/form-data" class="incident-form">
+    <form method="post" enctype="multipart/form-data" class="incident-form" id="form-incident">
         {% csrf_token %}
-        {{ form.as_div }}
+        {{ form.non_field_errors }}
+
+        <div>
+            {{ form.titre.label_tag }}
+            {{ form.titre }}
+            {{ form.titre.errors }}
+        </div>
+
+        <div>
+            {{ form.categorie.label_tag }}
+            {{ form.categorie }}
+            {{ form.categorie.errors }}
+        </div>
+
+        <div>
+            {{ form.description.label_tag }}
+            {{ form.description }}
+            {{ form.description.errors }}
+        </div>
+
+        <div>
+            <label>Emplacement :</label>
+            <p class="position-texte">Cliquez sur la carte pour choisir l'emplacement. Les cercles sont les incidents déjà signalés.</p>
+            <div id="carte-choix"></div>
+            <button type="button" class="btn btn-petit" id="btn-position">📍 Utiliser ma position</button>
+            <p class="position-texte" id="position-texte">Aucun emplacement choisi.</p>
+            <p class="erreur-position" id="erreur-position"
+               {% if not form.latitude.errors and not form.longitude.errors %}hidden{% endif %}>
+                Veuillez choisir l'emplacement sur la carte.
+            </p>
+            {{ form.latitude }}
+            {{ form.longitude }}
+        </div>
+
+        <div>
+            {{ form.photo.label_tag }}
+            {{ form.photo }}
+            {{ form.photo.errors }}
+        </div>
+
         <div class="incident-form-actions">
             <button type="submit" class="btn">Envoyer le signalement</button>
             <a href="{% url 'incidents:list' %}" class="btn btn-petit">Annuler</a>
         </div>
     </form>
 </div>
+
+{{ points|json_script:"points-data" }}
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script>
+const champLat = document.getElementById("id_latitude");
+const champLng = document.getElementById("id_longitude");
+const texte = document.getElementById("position-texte");
+const erreur = document.getElementById("erreur-position");
+const COULEURS = {signale: "#c62828", en_cours: "#ef8f00", resolu: "#2e7d32"};
+
+const carte = L.map("carte-choix").setView([36.8065, 10.1815], 12);
+L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
+    maxZoom: 19,
+    attribution: "&copy; OpenStreetMap",
+}).addTo(carte);
+
+// Incidents déjà signalés (informatif)
+const existants = JSON.parse(document.getElementById("points-data").textContent);
+existants.forEach(p => {
+    if (p.statut === "resolu") return;
+    const info = document.createElement("span");
+    info.textContent = p.titre + " (" + p.categorie + ")";
+    L.circleMarker([p.lat, p.lng], {
+        radius: 7, color: "#ffffff", weight: 1.5,
+        fillColor: COULEURS[p.statut], fillOpacity: 0.75,
+    }).bindTooltip(info).addTo(carte);
+});
+
+// Position choisie par le citoyen
+let marqueur = null;
+function dessiner(lat, lng) {
+    if (marqueur) {
+        marqueur.setLatLng([lat, lng]);
+    } else {
+        marqueur = L.circleMarker([lat, lng], {
+            radius: 11, color: "#ffffff", weight: 3, fillColor: "#1565c0", fillOpacity: 1,
+        }).addTo(carte);
+    }
+}
+function placer(lat, lng) {
+    dessiner(lat, lng);
+    champLat.value = lat.toFixed(6);
+    champLng.value = lng.toFixed(6);
+    texte.textContent = "Position choisie : " + lat.toFixed(5) + ", " + lng.toFixed(5);
+    erreur.hidden = true;
+}
+
+carte.on("click", e => placer(e.latlng.lat, e.latlng.lng));
+
+// Formulaire renvoyé avec des erreurs : on remet la position
+if (champLat.value && champLng.value) {
+    const lat = parseFloat(champLat.value);
+    const lng = parseFloat(champLng.value);
+    if (!isNaN(lat) && !isNaN(lng)) {
+        placer(lat, lng);
+        carte.setView([lat, lng], 16);
+    }
+}
+
+document.getElementById("btn-position").addEventListener("click", () => {
+    if (!navigator.geolocation) return;
+    navigator.geolocation.getCurrentPosition(
+        pos => {
+            placer(pos.coords.latitude, pos.coords.longitude);
+            carte.setView([pos.coords.latitude, pos.coords.longitude], 17);
+        },
+        () => alert("Position indisponible. Cliquez sur la carte pour la choisir.")
+    );
+});
+
+document.getElementById("form-incident").addEventListener("submit", e => {
+    if (!champLat.value || !champLng.value) {
+        e.preventDefault();
+        erreur.hidden = false;
+        document.getElementById("carte-choix").scrollIntoView({behavior: "smooth", block: "center"});
+    }
+});
+</script>
 {% endblock %}

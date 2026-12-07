@@ -8,12 +8,50 @@
     </div>
     {% if user.is_authenticated %}
       <div class="heading-actions">
-        <a class="button new-discussion-button" href="{% url 'forum:thread-create' %}">Add discussion or event</a>
+        {% if not is_forum_banned and not is_thread_creation_banned %}<a class="button new-discussion-button" href="{% url 'forum:thread-create' %}">Add discussion or event</a>{% endif %}
         {% if user.is_staff %}<a class="button secondary" href="{% url 'forum:category-create' %}">Add a forum</a>{% endif %}
+        {% if can_moderate %}<a class="button secondary" href="{% url 'forum:moderation-queue' %}">Moderation queue</a>{% endif %}
       </div>
     {% endif %}
   </div>
+  {% if is_forum_banned %}
+    <p class="sanction-notice" role="status">Your forum account is suspended. You can still browse and report content.</p>
+  {% elif is_thread_creation_banned %}
+    <p class="sanction-notice" role="status">You cannot start new discussions right now, but you can still comment.</p>
+  {% endif %}
+  {% for sanction in user_sanctions %}
+    {% if sanction.is_active %}
+      <p class="sanction-notice" role="status">
+        {% if sanction.kind == "warning" %}
+          Moderator warning
+        {% else %}
+          Moderator ban ({{ sanction.get_scope_display }})
+        {% endif %}
+        : {{ sanction.reason }}
+        {% if sanction.expires_at %} · Expires {{ sanction.expires_at|date:"M j, Y, P" }}{% elif sanction.kind == "ban" %} · Permanent{% endif %}
+      </p>
+    {% endif %}
+  {% endfor %}
   {% include "forum_events/_upcoming_events.html" %}
+  {% if trending_categories %}
+    <section class="trending-topics" aria-labelledby="trending-heading">
+      <div class="feed-heading">
+        <div>
+          <h2 id="trending-heading">Trending this week</h2>
+          <p>Active topics from the last seven days</p>
+        </div>
+      </div>
+      <div class="trending-topic-list">
+        {% for category in trending_categories %}
+          <a class="sidebar-category" href="{% url 'forum:category-threads' category.pk %}">
+            <span class="category-dot" aria-hidden="true"></span>
+            <span class="sidebar-category-name">{{ category.name }}</span>
+            <span class="sidebar-count">{{ category.trending_score }} points</span>
+          </a>
+        {% endfor %}
+      </div>
+    </section>
+  {% endif %}
   <div class="forum-layout">
     <section class="discussion-feed" aria-label="Recent discussions">
       <div class="feed-heading">
@@ -46,7 +84,7 @@
           <a class="sidebar-category" href="{% url 'forum:category-threads' category.pk %}">
             <span class="category-dot" aria-hidden="true"></span>
             <span class="sidebar-category-name">{{ category.name }}</span>
-            <span class="sidebar-count">{{ category.threads.count }}</span>
+            <span class="sidebar-count">{{ category.thread_count }}</span>
           </a>
         {% empty %}
           <p class="sidebar-empty">No forums have been created yet.</p>
