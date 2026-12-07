@@ -1,37 +1,98 @@
+# agent_collect/agent.py
+import os
+import json
+
+from typing import Optional
+
+import django
+from dotenv import load_dotenv
+from pydantic import BaseModel, Field
+
+from langchain.agents import create_agent
+from langchain.messages import HumanMessage, SystemMessage, ToolMessage
+from langchain.tools import tool, ToolRuntime
+from langgraph.checkpoint.memory import MemorySaver
+from langgraph.store.memory import InMemoryStore
+
+from .tool import TOOLS, Context
+from .prompt import SYSTEM_PROMPT
+from .client import llm
+
+
+
 # ==============================================================================
-# TODO Checklist: Implement the Collect Agent (agent_collect/agent.py)
+# Checkpointer (short-term memory per thread) + Store (long-term memory)
 # ==============================================================================
-#
-# 1. Required Imports
-#    - Import `TOOLS` from `.tool` (or `agent_collect.tool`)
-#    - Import `SYSTEM_PROMPT` from `.prompt` (or `agent_collect.prompt`)
-#    - Import your LangChain / LangGraph chat model (e.g. `ChatGoogleGenerativeAI`, `ChatOpenAI`, etc.)
-#    - Import agent builder (e.g. `create_react_agent` from `langgraph.prebuilt` or `create_tool_calling_agent` + `AgentExecutor` from `langchain.agents`)
-#    - Import checkpointer/memory for chat history (e.g. `MemorySaver` from `langgraph.checkpoint.memory`)
-#    - Ensure Django is initialized before importing models/tools if running standalone:
-#      `os.environ.setdefault("DJANGO_SETTINGS_MODULE", "<your_project>.settings")` and `django.setup()`
-#
-# 2. Configure the LLM / Model
-#    - Instantiate the chat model with your API key and desired temperature (e.g. `temperature=0`).
-#    - Example: `llm = ChatGoogleGenerativeAI(model="gemini-2.5-flash", temperature=0)`
-#
-# 3. Wire TOOLS and SYSTEM_PROMPT into the Agent
-#    - Pass `llm`, `tools=TOOLS`, and `prompt=SYSTEM_PROMPT` (or `state_modifier=SYSTEM_PROMPT` in LangGraph)
-#      into `create_react_agent(llm, TOOLS, prompt=SYSTEM_PROMPT, checkpointer=memory)`.
-#
-# 4. State, Memory, and Checkpointer
-#    - Initialize `memory = MemorySaver()` so the agent remembers previous turns.
-#    - Use a `config = {"configurable": {"thread_id": "collect-session-1"}}` when invoking.
-#
-# 5. Build a Simple Chat Loop
-#    - Print a welcome message.
-#    - Loop:
-#        - Read user input with `input("You: ")`.
-#        - If `user_input.strip().lower() == "quit"`, break out of the loop.
-#        - Skip empty inputs.
-#        - Send `{"messages": [("user", user_input)]}` with `config` to `agent.invoke(...)`.
-#        - Extract the last AI message content and print `f"Agent: {reply}"`.
-#
-# 6. Run / Invoke the Agent
-#    - Guard with `if __name__ == "__main__":`
-#    - Run from the project root so Django settings and `agent_collect` are on `PYTHONPATH`.
+checkpointer = MemorySaver()
+store = InMemoryStore()
+
+
+# ==============================================================================
+# Long-term memory schema
+# ==============================================================================
+
+
+
+def _merge_memory(old: dict, new: dict) -> dict:
+    """Merge new extracted data into existing memory without wiping old facts."""
+    merged = dict(old)
+    for key, value in new.items():
+        if isinstance(value, list):
+            merged[key] = list(dict.fromkeys([*old.get(key, []), *value]))  # union, keep order
+        elif value is not None:
+            merged[key] = value
+    return merged
+
+
+# ==============================================================================
+# MEMORY TOOLS
+# ==============================================================================
+
+
+# ==============================================================================
+# AGENT
+# ==============================================================================
+agent = create_agent(
+    model=llm,
+    tools=TOOLS,
+    system_prompt=SYSTEM_PROMPT,
+    checkpointer=checkpointer,
+    store=store,
+    context_schema=Context,
+)
+
+
+def _text(content) -> str:
+    """AI message content can be a str or a list of blocks."""
+    if isinstance(content, str):
+        return content
+    return "".join(
+        b.get("text", "") if isinstance(b, dict) else str(b) for b in content
+    )
+
+
+# ==============================================================================
+# CHAT LOOP
+# ==============================================================================
+def main():
+    config = {"configurable": {"thread_id": "collect-session-1"}}
+    context = Context(user_id="user-1")
+
+    print("Collect Agent ready. Type 'quit' to exit.")
+    while True:
+        user_input = input("You: ")
+        if user_input.strip().lower() == "quit":
+            break
+        if not user_input.strip():
+            continue
+
+        result = agent.invoke(
+            {"messages": [HumanMessage(content=user_input)]},
+            config=config,
+            context=context,
+        )
+        print(f"Agent: {_text(result['messages'][-1].content)}")
+
+
+if __name__ == "__main__":
+    main()

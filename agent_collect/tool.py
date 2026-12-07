@@ -6,7 +6,7 @@ from typing import List, Optional
 
 from django.db import transaction
 from django.db.models import Q
-from langchain_core.tools import tool
+from langchain.tools import tool, ToolRuntime
 from pydantic import BaseModel, Field
 
 from .models import (
@@ -19,11 +19,17 @@ from .models import (
     Zone,
 )
 from .services import mark_stop_collected
+from .client import llm
 
-
+from langchain.messages import HumanMessage, SystemMessage, ToolMessage
+from dataclasses import dataclass
 # ---------------------------------------------------------------------------
 # Pydantic Input Schemas
 # ---------------------------------------------------------------------------
+@dataclass
+class Context:
+    user_id: str
+
 
 
 class RegisterVehicleInput(BaseModel):
@@ -32,6 +38,13 @@ class RegisterVehicleInput(BaseModel):
     status: str = Field(
         default=Vehicle.Status.AVAILABLE,
         description="Vehicle status: 'available', 'on_route', 'maintenance', or 'retired'.",
+    )
+
+
+class ListTeamsInput(BaseModel):
+    query: Optional[str] = Field(
+        default=None,
+        description="Optional search text matching team name or member employee_id.",
     )
 
 
@@ -135,6 +148,8 @@ def register_vehicle(
     plate_number: str,
     capacity_kg: int,
     status: str = Vehicle.Status.AVAILABLE,
+    
+    
 ) -> str:
     """Register a new collection vehicle with its plate number, capacity in kg, and status."""
     try:
@@ -157,11 +172,42 @@ def register_vehicle(
         return f"Error registering vehicle: {exc}"
 
 
+@tool(args_schema=ListTeamsInput)
+def list_collection_teams(query: Optional[str] = None) -> str:
+    """List collection teams and their IDs, with an optional search filter by team name or member employee_id."""
+    try:
+        qs = CollectionTeam.objects.prefetch_related("members__user").order_by("name")
+        if query:
+            qs = qs.filter(
+                Q(name__icontains=query) | Q(members__employee_id__icontains=query)
+            ).distinct()
+
+        teams = []
+        for t in qs:
+            teams.append(
+                {
+                    "id": t.pk,
+                    "name": t.name,
+                    "members": [
+                        {
+                            "employee_id": m.employee_id,
+                            "name": m.user.get_full_name() or m.user.get_username(),
+                        }
+                        for m in t.members.all()
+                    ],
+                }
+            )
+        return json.dumps(teams, ensure_ascii=False)
+    except Exception as exc:
+        return f"Error listing collection teams: {exc}"
+
+
 @tool(args_schema=UpdateTeamInput)
 def update_collection_team(
     team_id: int,
     name: Optional[str] = None,
     member_employee_ids: Optional[List[str]] = None,
+    
 ) -> str:
     """Update a collection team's name and/or its member collection agents."""
     try:
@@ -468,7 +514,7 @@ def list_containers(
         return f"Error listing containers: {exc}"
 
 
-@tool(args_schema=MarkStopCollectedInput)
+@tool
 def mark_route_stop_collected(
     stop_id: int,
     collected_kg: Optional[float] = None,
@@ -488,9 +534,90 @@ def mark_route_stop_collected(
     except Exception as exc:
         return f"Error marking stop collected: {exc}"
 
+class LongTermMemory(BaseModel):
+    user_name: Optional[str] = Field(default=None, description="The name of the user")
+    
+def _merge_memory(old: dict, new: dict) -> dict:
+    """Merge new extracted data into existing memory without wiping old facts."""
+    merged = dict(old)
+    for key, value in new.items():
+        if isinstance(value, list):
+            merged[key] = list(dict.fromkeys([*old.get(key, []), *value]))  # union, keep order
+        elif value is not None:
+            merged[key] = value
+    return merged
+
+# Fixed: was `gllm` (undefined) -> `llm`
+long_term_memory_structured_llm = llm.with_structured_output(LongTermMemory)
+
+@tool
+def store_memory(runtime: ToolRuntime[Context]) -> ToolMessage:
+    """SAVE USER PROFILE AND LEARNING PREFERENCES TO MEMORY.
+
+    CALL THIS TOOL IMMEDIATELY WHEN the user shares:
+    - Name, username, or preferred nickname -> user_name
+    - Favorite books -> favorite_books
+    - Learning interests and favorite subjects -> preferences
+    - Communication preferences (formal, casual, playful tone) -> tone
+    - Learning style preferences (visual examples, step-by-step, stories) -> learning_style
+    - Goals or areas they want to improve -> goals
+    - Any persistent profile information for personalization
+
+    Examples:
+    "My name is Alex" --> user_name="Alex"
+    "I love science and history" --> preferences=["science", "history"]
+    "I prefer a casual tone" --> tone="casual"
+    "I learn best with examples" --> learning_style="visual examples"
+    """
+    messages = runtime.state.get("messages", [])
+    user_id = runtime.context.user_id
+    namespace = (user_id, "memories")
+
+    human_message = next((m for m in reversed(messages) if isinstance(m, HumanMessage)), None)
+    if human_message is None:
+        return ToolMessage(content="No user message to extract from.", tool_call_id=runtime.tool_call_id)
+
+    clean_messages = [
+        SystemMessage(content="Extract user preferences from this message."),
+        HumanMessage(content=human_message.content),
+    ]
+    response: LongTermMemory = long_term_memory_structured_llm.invoke(clean_messages)
+
+    existing = runtime.store.get(namespace, "a-memory")
+    old_data = existing.value if existing else {}
+    merged = _merge_memory(old_data, response.model_dump())
+
+    runtime.store.put(namespace, "a-memory", merged)
+
+    return ToolMessage(content="data stored inside the db", tool_call_id=runtime.tool_call_id)
+
+
+@tool
+def retrieve_memory(runtime: ToolRuntime[Context]) -> ToolMessage:
+    """Retrieve user profile and learning preferences from memory.
+
+    Call when user asks about their profile, preferences, or references past information.
+    Returns stored user data including name, favorite books, interests, tone preference,
+    learning style, and goals.
+    """
+    user_id = runtime.context.user_id
+    namespace = (user_id, "memories")
+    item = runtime.store.get(namespace, "a-memory")
+
+    # Fixed: store.get returns an Item -> use .value; and the return was wrongly
+    # indented inside the else block (returned None when no data existed).
+    if item is None:
+        content = "No profile data found."
+    else:
+        content = json.dumps(item.value, ensure_ascii=False)
+
+    return ToolMessage(content=content, tool_call_id=runtime.tool_call_id)
 
 TOOLS = [
+    store_memory,
+    retrieve_memory,
     register_vehicle,
+    list_collection_teams,
     update_collection_team,
     list_collection_routes,
     get_route_detail,

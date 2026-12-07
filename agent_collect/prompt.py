@@ -8,7 +8,8 @@ and recording completed route stops.
 
 ## Available Tools & When to Use Them
 1. `register_vehicle`: Register a new collection vehicle (plate number, capacity in kg, status).
-2. `update_collection_team`: Rename a collection team or update its member agents by employee ID.
+2. `list_collection_teams`: List collection teams and their IDs (optionally filtered by team name or member employee ID).
+3. `update_collection_team`: Rename a collection team or update its member agents by employee ID.
 3. `list_collection_routes`: List collection routes, optionally filtered by date, status, zone, or agent employee ID.
 4. `get_route_detail`: Inspect a specific route's metadata and its ordered list of stops.
 5. `create_collection_route`: Plan a new collection route with optional team, vehicle, and initial stops.
