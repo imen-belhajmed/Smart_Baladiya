@@ -1,5 +1,7 @@
+from collections import defaultdict
 from datetime import timedelta
 from functools import wraps
+import json
 
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
@@ -12,6 +14,7 @@ from .forms import (
     CommercantForm,
     DemandePermisForm,
     EmplacementForm,
+    ModifierPermisForm,
     PermisForm,
     RefuserDemandeForm,
 )
@@ -377,15 +380,26 @@ def accepter_demande_permis(request, pk):
             return redirect('marches:detail_permis', pk=permis.pk)
     else:
         form = AccepterDemandeForm(initial={
-            'date_debut': demande.date_debut_souhaitee,
-            'date_fin': date_fin_estimee,
+            'date_debut': demande.date_debut_souhaitee.isoformat(),
+            'date_fin': date_fin_estimee.isoformat(),
+        })
+
+    permis_actifs = Permis.objects.filter(
+        statut__in=[Permis.Statut.ACTIF, Permis.Statut.SUSPENDU]
+    ).values('emplacement_id', 'date_debut', 'date_fin')
+
+    periodes_par_emplacement = defaultdict(list)
+    for p in permis_actifs:
+        periodes_par_emplacement[str(p['emplacement_id'])].append({
+            'from': p['date_debut'].isoformat(),
+            'to': p['date_fin'].isoformat(),
         })
 
     return render(request, 'marches/accepter_demande.html', {
         'demande': demande,
         'form': form,
+        'periodes_par_emplacement_json': json.dumps(periodes_par_emplacement),
     })
-
 
 @agent_requis
 def refuser_demande_permis(request, pk):
@@ -519,4 +533,134 @@ def changer_statut_permis(request, pk, nouveau_statut):
             request,
             f"Statut du permis mis à jour : {permis.get_statut_display()}.",
         )
-    return redirect('marches:detail_permis', pk=permis.pk)
+    return redirect('marches:detail_permis', pk=permis.pk) 
+
+@agent_requis
+def modifier_permis(request, pk):
+    permis = get_object_or_404(
+        Permis.objects.select_related('commercant', 'emplacement'),
+        pk=pk,
+    )
+
+    if permis.statut == Permis.Statut.ANNULE:
+        messages.warning(
+            request,
+            "Ce permis est annulé : il ne peut plus être modifié.",
+        )
+        return redirect('marches:detail_permis', pk=permis.pk)
+
+    ancien_emplacement = permis.emplacement
+
+    if request.method == 'POST':
+        form = ModifierPermisForm(request.POST, instance=permis)
+        if form.is_valid():
+            with transaction.atomic():
+                permis_modifie = form.save()
+                nouvel_emplacement = permis_modifie.emplacement
+
+                # Libère l'ancien emplacement s'il n'a plus de permis actif ou suspendu
+                if ancien_emplacement.pk != nouvel_emplacement.pk:
+                    autres_anciens = Permis.objects.filter(
+                        emplacement=ancien_emplacement,
+                        statut__in=[Permis.Statut.ACTIF, Permis.Statut.SUSPENDU],
+                    ).exists()
+                    ancien_emplacement.statut = (
+                        Emplacement.Statut.RESERVE if autres_anciens else Emplacement.Statut.LIBRE
+                    )
+                    ancien_emplacement.save(update_fields=['statut'])
+
+                # Synchronise le statut du nouvel emplacement
+                if permis_modifie.statut in (Permis.Statut.ACTIF, Permis.Statut.SUSPENDU):
+                    nouvel_emplacement.statut = Emplacement.Statut.RESERVE
+                elif permis_modifie.statut == Permis.Statut.ANNULE:
+                    autres_nouveaux = Permis.objects.filter(
+                        emplacement=nouvel_emplacement,
+                        statut__in=[Permis.Statut.ACTIF, Permis.Statut.SUSPENDU],
+                    ).exclude(pk=permis_modifie.pk).exists()
+                    nouvel_emplacement.statut = (
+                        Emplacement.Statut.RESERVE if autres_nouveaux else Emplacement.Statut.LIBRE
+                    )
+                nouvel_emplacement.save(update_fields=['statut'])
+
+                if permis_modifie.commercant.utilisateur:
+                    Notification.objects.create(
+                        destinataire=permis_modifie.commercant.utilisateur,
+                        permis=permis_modifie,
+                        message=(
+                            f"Votre permis pour {nouvel_emplacement} a été mis à jour "
+                            f"(du {permis_modifie.date_debut} au {permis_modifie.date_fin})."
+                        ),
+                    )
+
+            messages.success(request, "Le permis a bien été modifié.")
+            return redirect('marches:detail_permis', pk=permis_modifie.pk)
+    else:
+        form = ModifierPermisForm(instance=permis)
+
+    autres_reservations = list(
+        Permis.objects.filter(
+            emplacement=permis.emplacement,
+            statut__in=[Permis.Statut.ACTIF, Permis.Statut.SUSPENDU],
+        )
+        .exclude(pk=permis.pk)
+        .values('date_debut', 'date_fin')
+    )
+    periodes_bloquees = [
+        {
+            'from': r['date_debut'].isoformat(),
+            'to': r['date_fin'].isoformat(),
+        }
+        for r in autres_reservations
+    ]
+
+    return render(request, 'marches/modifier_permis.html', {
+        'form': form,
+        'permis': permis,
+        'emplacement': permis.emplacement,
+        'periodes_bloquees_json': json.dumps(periodes_bloquees),
+    })
+
+@agent_requis
+def creer_permis(request):
+    if request.method == 'POST':
+        form = PermisForm(request.POST)
+        if form.is_valid():
+            with transaction.atomic():
+                permis = form.save(commit=False)
+                permis.cree_par = request.user
+                permis.save()
+
+                if permis.statut in (Permis.Statut.ACTIF, Permis.Statut.SUSPENDU):
+                    permis.emplacement.statut = Emplacement.Statut.RESERVE
+                    permis.emplacement.save(update_fields=['statut'])
+
+                if permis.commercant.utilisateur:
+                    Notification.objects.create(
+                        destinataire=permis.commercant.utilisateur,
+                        permis=permis,
+                        message=(
+                            f"Un permis vous a été attribué pour {permis.emplacement} "
+                            f"(du {permis.date_debut} au {permis.date_fin})."
+                        ),
+                    )
+
+            messages.success(request, "Le permis a bien été créé.")
+            return redirect('marches:detail_permis', pk=permis.pk)
+    else:
+        form = PermisForm()
+
+    permis_actifs = Permis.objects.filter(
+        statut__in=[Permis.Statut.ACTIF, Permis.Statut.SUSPENDU]
+    ).values('emplacement_id', 'date_debut', 'date_fin')
+
+    periodes_par_emplacement = defaultdict(list)
+    for p in permis_actifs:
+        periodes_par_emplacement[str(p['emplacement_id'])].append({
+            'from': p['date_debut'].isoformat(),
+            'to': p['date_fin'].isoformat(),
+        })
+
+    return render(request, 'marches/creer_permis.html', {
+        'form': form,
+        'periodes_par_emplacement_json': json.dumps(periodes_par_emplacement),
+    })

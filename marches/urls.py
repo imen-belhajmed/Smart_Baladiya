@@ -59,4 +59,9 @@ urlpatterns = [
         views.changer_statut_permis,
         name='changer_statut_permis',
     ),
+    path(
+        'permis/<int:pk>/modifier/',
+        views.modifier_permis,
+        name='modifier_permis',
+    ),
 ]
