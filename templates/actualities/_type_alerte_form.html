@@ -98,7 +98,73 @@
     </section>
 {% endfor %}
 
-<section id="bloc-localisation" class="{% if form.localisation_visible %}is-actif{% endif %}">
+<section id="bloc-ciblage-geographique" class="ciblage-panel">
+    <h2 style="margin-top: 0;">Ciblage géographique des résidents</h2>
+    <p class="helptext" style="margin-top: 0;">
+        {{ form.portee_diffusion.help_text }}
+    </p>
+    <div class="mode-localisation" role="radiogroup" aria-label="{{ form.portee_diffusion.label }}">
+        <label class="mode-choix">
+            <input type="radio" name="portee_diffusion" value="commune"
+                   {% if form.portee_diffusion.value != 'zone' %}checked{% endif %}>
+            <span>
+                <strong>🌍 Toute la commune</strong>
+                <small>Visible par l'ensemble des citoyens</small>
+            </span>
+        </label>
+        <label class="mode-choix">
+            <input type="radio" name="portee_diffusion" value="zone"
+                   {% if form.portee_diffusion.value == 'zone' %}checked{% endif %}>
+            <span>
+                <strong>🎯 Zone géographique ciblée</strong>
+                <small>Uniquement les résidents du périmètre GPS</small>
+            </span>
+        </label>
+    </div>
+
+    <div id="panneau-ciblage-zone" class="ciblage-zone-grid" {% if form.portee_diffusion.value != 'zone' %}hidden{% endif %}>
+        <p style="margin: 0;">
+            <label for="{{ form.zone_impactee.id_for_label }}">{{ form.zone_impactee.label }}</label>
+            <select id="{{ form.zone_impactee.id_for_label }}" name="zone_impactee" class="form-control form-select">
+                <option value="">— Périmètre libre sur carte —</option>
+                {% for zone in zones_commune|default:form.zones_commune %}
+                    <option value="{{ zone.code }}"
+                            data-lat="{{ zone.latitude }}"
+                            data-lng="{{ zone.longitude }}"
+                            data-rayon="{{ zone.rayon_defaut_km }}"
+                            data-desc="{{ zone.description }}"
+                            {% if form.zone_impactee.value == zone.code %}selected{% endif %}>
+                        {{ zone.label }}
+                    </option>
+                {% endfor %}
+            </select>
+            <span class="helptext" id="zone-impactee-description">{{ form.zone_impactee.help_text }}</span>
+            {% if form.zone_impactee.errors %}
+                <ul class="errorlist">{% for error in form.zone_impactee.errors %}<li>{{ error }}</li>{% endfor %}</ul>
+            {% endif %}
+        </p>
+
+        <p style="margin: 0;">
+            <label for="{{ form.rayon_km.id_for_label }}">{{ form.rayon_km.label }}</label>
+            {{ form.rayon_km }}
+            <div class="rayon-slider-wrap">
+                <input type="range" id="slider-rayon-km" min="0.5" max="25" step="0.5" value="{{ form.rayon_km.value|default:'2.0' }}" aria-label="Ajuster le rayon d'impact en kilomètres">
+                <strong id="label-rayon-km">{{ form.rayon_km.value|default:'2.0' }} km</strong>
+            </div>
+            <span class="helptext">{{ form.rayon_km.help_text }}</span>
+            {% if form.rayon_km.errors %}
+                <ul class="errorlist">{% for error in form.rayon_km.errors %}<li>{{ error }}</li>{% endfor %}</ul>
+            {% endif %}
+        </p>
+    </div>
+
+    <div id="ciblage-impact-stat" class="ciblage-impact-stat" data-url="{% url 'actualites:api_residents_zone' %}">
+        <span id="estimation-residents-texte">🌍 Diffusion prévue à toute la commune.</span>
+        <span id="estimation-residents-badge" class="resume-auto-badge">Commune entière</span>
+    </div>
+</section>
+
+<section id="bloc-localisation" class="{% if form.localisation_visible or form.portee_diffusion.value == 'zone' %}is-actif{% endif %}">
     <h2>Emplacement</h2>
     <p class="helptext" style="margin-top: 0;">
         Placez le point sur la carte, ou saisissez la latitude et la longitude.
@@ -176,11 +242,32 @@
     const urgence = document.getElementById('id_niveau_urgence');
     const degre = document.getElementById('attr_meteo_degre');
     const degresUrgence = {jaune: 'moyenne', orange: 'elevee', rouge: 'critique'};
+    const radiosPortee = document.querySelectorAll('input[name="portee_diffusion"]');
+    const panneauZone = document.getElementById('panneau-ciblage-zone');
+    const selectZone = document.getElementById('id_zone_impactee');
+    const champRayon = document.getElementById('id_rayon_km');
+    const sliderRayon = document.getElementById('slider-rayon-km');
+    const labelRayon = document.getElementById('label-rayon-km');
+    const descZone = document.getElementById('zone-impactee-description');
+    const impactBox = document.getElementById('ciblage-impact-stat');
+    const impactTexte = document.getElementById('estimation-residents-texte');
+    const impactBadge = document.getElementById('estimation-residents-badge');
     let carte = null;
     let marqueur = null;
+    let cercleZone = null;
 
     function selection() {
         return document.querySelector('input[name="type_alerte"]:checked');
+    }
+
+    function porteeEstCiblee() {
+        const p = document.querySelector('input[name="portee_diffusion"]:checked');
+        return !!(p && p.value === 'zone');
+    }
+
+    function rayonActuelKm() {
+        const val = champRayon ? parseFloat(String(champRayon.value).replace(',', '.')) : 2.0;
+        return Number.isFinite(val) && val > 0 ? val : 2.0;
     }
 
     function afficherType() {
@@ -193,7 +280,7 @@
             const input = carteType.querySelector('input');
             carteType.classList.toggle('is-selected', !!(input && input.checked));
         });
-        const avecCarte = !!(choisi && choisi.dataset.geo === '1');
+        const avecCarte = !!(choisi && choisi.dataset.geo === '1') || porteeEstCiblee();
         bloc.classList.toggle('is-actif', avecCarte);
         if (obligatoire) obligatoire.hidden = !(choisi && choisi.dataset.geoRequis === '1');
         if (avecCarte && !numeriqueCoche()) initialiserCarte();
@@ -215,6 +302,58 @@
         if (texte) texte.textContent = 'Position choisie : ' + lat.toFixed(5) + ', ' + lng.toFixed(5);
     }
 
+    function dessinerCercle(lat, lng) {
+        if (!carte || typeof L === 'undefined') return;
+        if (!porteeEstCiblee()) {
+            if (cercleZone) {
+                carte.removeLayer(cercleZone);
+                cercleZone = null;
+            }
+            return;
+        }
+        const rayonMetres = rayonActuelKm() * 1000;
+        if (cercleZone) {
+            cercleZone.setLatLng([lat, lng]);
+            cercleZone.setRadius(rayonMetres);
+        } else {
+            cercleZone = L.circle([lat, lng], {
+                radius: rayonMetres,
+                color: '#b3372b',
+                weight: 2,
+                fillColor: '#b3372b',
+                fillOpacity: 0.14,
+            }).addTo(carte);
+        }
+    }
+
+    function actualiserEstimation() {
+        if (!impactBox || !impactTexte || !impactBadge) return;
+        const url = impactBox.dataset.url;
+        const params = new URLSearchParams();
+        params.set('portee_diffusion', porteeEstCiblee() ? 'zone' : 'commune');
+        params.set('zone_impactee', selectZone ? selectZone.value : '');
+        params.set('rayon_km', String(rayonActuelKm()));
+        if (champLat && champLat.value) params.set('latitude', champLat.value);
+        if (champLng && champLng.value) params.set('longitude', champLng.value);
+
+        fetch(url + '?' + params.toString(), {headers: {'Accept': 'application/json'}})
+            .then(function (r) { return r.ok ? r.json() : null; })
+            .then(function (data) {
+                if (!data) return;
+                if (data.est_ciblee) {
+                    impactTexte.textContent = '🎯 Zone « ' + data.libelle_zone + ' » (' + data.rayon_km + ' km) — '
+                        + data.residents_concernes + ' résident(s) géolocalisé(s) averti(s) sur ' + data.total_localises + ' localisés.';
+                    impactBadge.textContent = data.residents_concernes + ' résident(s) ciblé(s)';
+                    impactBadge.className = 'badge badge-zone-ciblee';
+                } else {
+                    impactTexte.textContent = '🌍 Diffusion générale — avertit tous les résidents (' + data.total_comptes + ' comptes).';
+                    impactBadge.textContent = 'Commune entière';
+                    impactBadge.className = 'badge badge-commune';
+                }
+            })
+            .catch(function () {});
+    }
+
     function dessiner(lat, lng) {
         if (!carte) return;
         if (marqueur) {
@@ -224,6 +363,7 @@
                 radius: 11, color: '#ffffff', weight: 3, fillColor: '#b3372b', fillOpacity: 1,
             }).addTo(carte);
         }
+        dessinerCercle(lat, lng);
     }
 
     function placer(lat, lng, deplacer) {
@@ -231,7 +371,8 @@
         champLng.value = Number(lng).toFixed(6);
         ecrirePosition(Number(lat), Number(lng));
         dessiner(Number(lat), Number(lng));
-        if (deplacer && carte) carte.setView([lat, lng], Math.max(carte.getZoom(), 15));
+        if (deplacer && carte) carte.setView([lat, lng], Math.max(carte.getZoom(), 13));
+        actualiserEstimation();
     }
 
     function lireNombres(deplacer) {
@@ -286,7 +427,69 @@
                 carte.removeLayer(marqueur);
                 marqueur = null;
             }
+            if (carte && cercleZone) {
+                carte.removeLayer(cercleZone);
+                cercleZone = null;
+            }
             if (texte) texte.textContent = 'Aucun emplacement choisi.';
+            actualiserEstimation();
+        });
+    }
+
+    function appliquerPortee() {
+        const ciblee = porteeEstCiblee();
+        if (panneauZone) panneauZone.hidden = !ciblee;
+        afficherType();
+        if (champLat && champLat.value && champLng && champLng.value) {
+            lireNombres(false);
+        } else if (!ciblee && carte && cercleZone) {
+            carte.removeLayer(cercleZone);
+            cercleZone = null;
+        }
+        actualiserEstimation();
+    }
+
+    radiosPortee.forEach(function (radio) {
+        radio.addEventListener('change', appliquerPortee);
+    });
+
+    if (selectZone) {
+        selectZone.addEventListener('change', function () {
+            const opt = selectZone.options[selectZone.selectedIndex];
+            if (opt && opt.dataset.lat && opt.dataset.lng) {
+                if (opt.dataset.rayon && champRayon) {
+                    champRayon.value = opt.dataset.rayon;
+                    if (sliderRayon) sliderRayon.value = opt.dataset.rayon;
+                    if (labelRayon) labelRayon.textContent = opt.dataset.rayon + ' km';
+                }
+                if (descZone && opt.dataset.desc) descZone.textContent = opt.dataset.desc;
+                if (!carte) initialiserCarte();
+                placer(parseFloat(opt.dataset.lat), parseFloat(opt.dataset.lng), true);
+            } else {
+                actualiserEstimation();
+            }
+        });
+    }
+
+    function syncRayon(val) {
+        const num = parseFloat(String(val).replace(',', '.'));
+        if (!Number.isFinite(num) || num <= 0) return;
+        if (labelRayon) labelRayon.textContent = num.toFixed(1).replace(/\.0$/, '') + ' km';
+        if (champLat && champLat.value && champLng && champLng.value) {
+            dessinerCercle(parseFloat(champLat.value), parseFloat(champLng.value));
+        }
+        actualiserEstimation();
+    }
+
+    if (champRayon && sliderRayon) {
+        sliderRayon.addEventListener('input', function () {
+            champRayon.value = sliderRayon.value;
+            syncRayon(sliderRayon.value);
+        });
+        champRayon.addEventListener('input', function () {
+            const v = parseFloat(String(champRayon.value).replace(',', '.'));
+            if (Number.isFinite(v)) sliderRayon.value = Math.min(25, Math.max(0.5, v));
+            syncRayon(champRayon.value);
         });
     }
     const boutonPosition = document.getElementById('btn-position-alerte');
@@ -339,5 +542,6 @@
     }
     afficherType();
     appliquerMode();
+    appliquerPortee();
 })();
 </script>

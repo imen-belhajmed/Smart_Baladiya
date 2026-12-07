@@ -3,7 +3,15 @@ from decimal import Decimal, InvalidOperation
 from django import forms
 from django.utils import timezone
 from django.utils.text import get_valid_filename
+from .alert_types import (
+    CHOIX_ZONES,
+    PorteeDiffusion,
+    TypeAlerte,
+    ZONES_COMMUNE,
+    zone_par_code,
+)
 from .models import Alerte
+from .summarizer import SEUIL_CARACTERES_LONG, SEUIL_MOTS_LONG, generer_resume_automatique
 from .types_alerte import CATALOGUE, par_code
 
 # Formats de fichiers autorisés pour les uploads de pièces jointes
@@ -98,14 +106,32 @@ def _valeurs_multiples(data, nom):
 
 
 class AlerteForm(forms.ModelForm):
+    generer_resume_auto = forms.BooleanField(
+        required=False,
+        initial=True,
+        label="Générer automatiquement le résumé court",
+        help_text=(
+            f"Activé par défaut pour synthétiser tout communiqué dès "
+            f"{SEUIL_CARACTERES_LONG} caractères ou {SEUIL_MOTS_LONG} mots."
+        ),
+        widget=forms.CheckboxInput(attrs={'class': 'resume-toggle-checkbox'}),
+    )
+
     class Meta:
         model = Alerte
         fields = [
-            'type_alerte', 'titre', 'contenu', 'niveau_urgence',
-            'date_expiration', 'latitude', 'longitude', 'piece_jointe',
+            'type_alerte', 'type_personnalise', 'titre', 'contenu', 'resume_auto',
+            'niveau_urgence', 'date_expiration',
+            'portee_diffusion', 'zone_impactee', 'rayon_km',
+            'latitude', 'longitude', 'piece_jointe',
         ]
         widgets = {
             'type_alerte': forms.RadioSelect(),
+            'type_personnalise': forms.TextInput(attrs={
+                'class': 'form-control',
+                'placeholder': "Ex : Essaim d'abeilles ou affaissement de voirie",
+                'maxlength': '120',
+            }),
             'titre': forms.TextInput(attrs={
                 'class': 'form-control',
                 'placeholder': "Ex : Vigilance orange — vents violents sur le centre-ville",
@@ -115,6 +141,11 @@ class AlerteForm(forms.ModelForm):
                 'class': 'form-control',
                 'rows': 5,
                 'placeholder': "Message diffusé aux citoyens : objet de l'alerte, mesures à respecter et secteurs concernés...",
+            }),
+            'resume_auto': forms.Textarea(attrs={
+                'class': 'form-control',
+                'rows': 3,
+                'placeholder': "Laissez vide pour la génération automatique, ou saisissez un résumé court personnalisé...",
             }),
             'niveau_urgence': forms.Select(attrs={
                 'class': 'form-control form-select',
@@ -126,6 +157,18 @@ class AlerteForm(forms.ModelForm):
                 },
                 format='%Y-%m-%dT%H:%M'
             ),
+            'portee_diffusion': forms.RadioSelect(),
+            'zone_impactee': forms.Select(attrs={
+                'class': 'form-control form-select',
+            }),
+            'rayon_km': forms.NumberInput(attrs={
+                'class': 'form-control',
+                'step': '0.1',
+                'min': '0.1',
+                'max': '50',
+                'inputmode': 'decimal',
+                'placeholder': '2.0',
+            }),
             'latitude': forms.NumberInput(attrs={
                 'class': 'form-control',
                 'step': 'any',
@@ -145,19 +188,29 @@ class AlerteForm(forms.ModelForm):
         }
         labels = {
             'type_alerte': "Type d'alerte",
+            'type_personnalise': "Nom du type personnalisé",
             'titre': "Titre de l'alerte",
             'contenu': "Message aux citoyens",
+            'resume_auto': "Version courte (résumé automatique)",
             'niveau_urgence': "Niveau d'urgence",
             'date_expiration': "Date et heure d'expiration",
+            'portee_diffusion': "Ciblage géographique",
+            'zone_impactee': "Quartier / Zone impactée",
+            'rayon_km': "Rayon d'impact (km)",
             'latitude': 'Latitude',
             'longitude': 'Longitude',
             'piece_jointe': "Pièce jointe (Arrêté, schéma, communiqué)",
         }
         help_texts = {
             'type_alerte': "Choisissez la situation. Ses caractéristiques s'affichent ensuite.",
+            'type_personnalise': "Utilisé lorsque le type choisi est « Autre ».",
             'titre': "Un intitulé clair et explicite pour les citoyens.",
             'contenu': "Texte officiel de l'alerte. Les caractéristiques du type précisent les faits.",
+            'resume_auto': "Affichée en priorité dans le fil et dans la fiche « L'essentiel » lorsque le communiqué est long.",
             'date_expiration': "L'alerte ne doit pas expirer dans le passé.",
+            'portee_diffusion': "Diffusez à toute la commune ou avertissez uniquement les résidents d'une zone impactée.",
+            'zone_impactee': "Sélectionnez le secteur concerné pour centrer automatiquement le périmètre.",
+            'rayon_km': "Distance maximale (en km) depuis le point GPS pour recevoir l'alerte ciblée.",
             'piece_jointe': "Formats acceptés : PDF, PNG, JPG, JPEG, WEBP, DOC, DOCX (Max : 5 Mo).",
         }
         error_messages = {
@@ -167,6 +220,10 @@ class AlerteForm(forms.ModelForm):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         self.fields['type_alerte'].required = True
+        self.fields['type_personnalise'].required = False
+        self.fields['portee_diffusion'].required = False
+        self.fields['zone_impactee'].required = False
+        self.fields['zone_impactee'].choices = [('', '— Périmètre libre sur carte —'), *CHOIX_ZONES]
         for nom in ('latitude', 'longitude'):
             ancien = self.fields[nom]
             self.fields[nom] = CoordonneeField(
@@ -174,16 +231,44 @@ class AlerteForm(forms.ModelForm):
                 max_digits=9,
                 decimal_places=6,
                 label=ancien.label,
+                help_text=ancien.help_text,
                 widget=ancien.widget,
             )
             self.fields[nom].localize = False
+        ancien_rayon = self.fields['rayon_km']
+        self.fields['rayon_km'] = CoordonneeField(
+            required=False,
+            max_digits=5,
+            decimal_places=2,
+            label=ancien_rayon.label,
+            help_text=ancien_rayon.help_text,
+            widget=ancien_rayon.widget,
+        )
+        self.fields['rayon_km'].localize = False
+        if not self.is_bound and not self.initial.get('portee_diffusion'):
+            self.initial['portee_diffusion'] = (
+                self.instance.portee_diffusion if self.instance and self.instance.pk else PorteeDiffusion.COMMUNE
+            )
+        if not self.is_bound and self.initial.get('rayon_km') in (None, ''):
+            self.initial['rayon_km'] = (
+                self.instance.rayon_km if self.instance and self.instance.pk else Decimal('2.00')
+            )
         self.erreurs_attributs = {}
         self.attributs_nettoyes = {}
         self.valeurs_attributs = {}
         self.catalogue = CATALOGUE
+        self.zones_commune = ZONES_COMMUNE
+        self.seuil_long_caracteres = SEUIL_CARACTERES_LONG
+        self.seuil_long_mots = SEUIL_MOTS_LONG
+        self.fields['resume_auto'].required = False
 
         if self.instance and self.instance.pk and self.instance.date_expiration:
             self.initial['date_expiration'] = self.instance.date_expiration.strftime('%Y-%m-%dT%H:%M')
+
+        if self.instance and self.instance.pk and self.instance.resume_auto:
+            auto_attendu = generer_resume_automatique(self.instance.contenu, self.instance.titre)
+            if self.instance.resume_auto.strip() != auto_attendu.strip():
+                self.initial['generer_resume_auto'] = False
 
         if self.is_bound:
             self.type_selectionne = self.data.get('type_alerte') or ''
@@ -306,7 +391,10 @@ class AlerteForm(forms.ModelForm):
 
         attributs = {}
         for champ in type_def['champs']:
-            ok, valeur, message = _lire_champ(champ, self.data.get(champ['field_name'], ''))
+            brut_champ = self.data.get(champ['field_name'], '')
+            if code == TypeAlerte.AUTRE and champ['nom'] == 'nom_type' and not str(brut_champ or '').strip():
+                brut_champ = cleaned.get('type_personnalise') or self.data.get('type_personnalise', '')
+            ok, valeur, message = _lire_champ(champ, brut_champ)
             if not ok:
                 self.erreurs_attributs[champ['field_name']] = message
                 continue
@@ -326,11 +414,47 @@ class AlerteForm(forms.ModelForm):
         if self.erreurs_attributs:
             self.add_error(None, "Complétez les caractéristiques propres au type d'alerte choisi.")
 
+        if code == TypeAlerte.AUTRE:
+            cleaned['type_personnalise'] = str(attributs.get('nom_type') or cleaned.get('type_personnalise') or '').strip()
+        else:
+            cleaned['type_personnalise'] = ''
+
         latitude = cleaned.get('latitude')
         longitude = cleaned.get('longitude')
         if (latitude is None) != (longitude is None):
             self.add_error('latitude', 'Indiquez à la fois la latitude et la longitude.')
-        elif type_def.get('geo_requis') and latitude is None:
+
+        zone = (cleaned.get('zone_impactee') or '').strip()
+        portee = cleaned.get('portee_diffusion') or PorteeDiffusion.COMMUNE
+        if zone and not self.data.get('portee_diffusion'):
+            portee = PorteeDiffusion.ZONE
+        cleaned['portee_diffusion'] = portee
+
+        rayon = cleaned.get('rayon_km')
+        zone_def = zone_par_code(zone) if zone else None
+
+        if portee == PorteeDiffusion.COMMUNE:
+            cleaned['zone_impactee'] = ''
+            if rayon is None:
+                cleaned['rayon_km'] = Decimal('2.00')
+        else:
+            if not zone_def and (latitude is None or longitude is None):
+                self.add_error(
+                    'zone_impactee',
+                    "Pour une diffusion ciblée, sélectionnez une zone impactée ou indiquez une position GPS.",
+                )
+            if zone_def and latitude is None and longitude is None:
+                latitude = Decimal(f"{zone_def['latitude']:.6f}")
+                longitude = Decimal(f"{zone_def['longitude']:.6f}")
+                cleaned['latitude'] = latitude
+                cleaned['longitude'] = longitude
+            if rayon is None:
+                rayon = Decimal(str(zone_def['rayon_defaut_km'])) if zone_def else Decimal('2.00')
+                cleaned['rayon_km'] = rayon
+            elif rayon < Decimal('0.10') or rayon > Decimal('50.00'):
+                self.add_error('rayon_km', "Le rayon d'impact doit être compris entre 0,1 et 50 km.")
+
+        if type_def.get('geo_requis') and latitude is None:
             self.add_error(
                 'latitude',
                 "L'emplacement est obligatoire : cliquez sur la carte ou saisissez les coordonnées.",
@@ -363,8 +487,60 @@ class AlerteForm(forms.ModelForm):
 
     def save(self, commit=True):
         alerte = super().save(commit=False)
-        alerte.attributs = self.attributs_nettoyes
+        alerte.attributs = dict(self.attributs_nettoyes)
+        alerte.details_specifiques = dict(self.attributs_nettoyes)
+        alerte.type_personnalise = self.cleaned_data.get('type_personnalise', '')
+        resume_saisi = (self.cleaned_data.get('resume_auto') or '').strip()
+        mode_auto = bool(self.cleaned_data.get('generer_resume_auto'))
+        if not mode_auto and resume_saisi:
+            alerte._conserver_resume_manuel = True
+            alerte.resume_auto = resume_saisi
+        else:
+            alerte._conserver_resume_manuel = False
         if commit:
             alerte.save()
             self.save_m2m()
         return alerte
+
+
+class MaZoneForm(forms.Form):
+    """Permet à un résident de déclarer son secteur ou sa position GPS pour les alertes ciblées."""
+
+    zone_residence = forms.ChoiceField(
+        required=False,
+        choices=[('', '— Choisir mon quartier —'), *CHOIX_ZONES],
+        label="Mon quartier / secteur",
+        widget=forms.Select(attrs={'class': 'form-control form-select'}),
+    )
+    latitude = CoordonneeField(
+        required=False,
+        max_digits=9,
+        decimal_places=6,
+        label="Ma latitude",
+        widget=forms.NumberInput(attrs={
+            'class': 'form-control',
+            'step': 'any',
+            'inputmode': 'decimal',
+            'placeholder': '36.806500',
+        }),
+    )
+    longitude = CoordonneeField(
+        required=False,
+        max_digits=9,
+        decimal_places=6,
+        label="Ma longitude",
+        widget=forms.NumberInput(attrs={
+            'class': 'form-control',
+            'step': 'any',
+            'inputmode': 'decimal',
+            'placeholder': '10.181500',
+        }),
+    )
+
+    def clean(self):
+        cleaned = super().clean()
+        lat = cleaned.get('latitude')
+        lng = cleaned.get('longitude')
+        if (lat is None) != (lng is None):
+            self.add_error('latitude', "Indiquez à la fois la latitude et la longitude.")
+        return cleaned

@@ -26,6 +26,26 @@ class User(AbstractUser):
         default=Role.CITOYEN,
     )
     telephone = models.CharField(max_length=15, blank=True)
+    zone_residence = models.CharField(
+        max_length=60,
+        blank=True,
+        default='',
+        verbose_name="Quartier / Zone de résidence",
+    )
+    latitude = models.DecimalField(
+        max_digits=9,
+        decimal_places=6,
+        null=True,
+        blank=True,
+        verbose_name="Latitude",
+    )
+    longitude = models.DecimalField(
+        max_digits=9,
+        decimal_places=6,
+        null=True,
+        blank=True,
+        verbose_name="Longitude",
+    )
 
     @property
     def est_agent(self):
@@ -34,6 +54,13 @@ class User(AbstractUser):
     @property
     def est_administrateur(self):
         return self.is_superuser or self.role == self.Role.ADMIN
+
+    @property
+    def zone_residence_label(self):
+        if not self.zone_residence:
+            return ''
+        from actualites.alert_types import libelle_zone_pour
+        return libelle_zone_pour(self.zone_residence)
 
     def get_role_display(self):
         if self.is_superuser:

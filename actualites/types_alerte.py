@@ -1,5 +1,7 @@
 """Catalogue des alertes municipales courantes et de leurs caractéristiques."""
 
+from .alert_types import TypeAlerte
+
 
 def _finaliser(catalogue):
     pret = []
@@ -607,7 +609,7 @@ CATALOGUE = _finaliser([
     },
 ])
 
-CHOIX_TYPES = [(type_def['code'], type_def['label']) for type_def in CATALOGUE]
+CHOIX_TYPES = TypeAlerte.choices
 TYPES_PAR_CODE = {type_def['code']: type_def for type_def in CATALOGUE}
 
 

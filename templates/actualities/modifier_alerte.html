@@ -70,6 +70,10 @@
                 {{ form.contenu.label }} <span style="color: var(--rouge);">*</span>
             </label>
             {{ form.contenu }}
+            <div class="compteur-contenu-barre">
+                <span id="compteur-mots-chars">0 mot • 0 caractère</span>
+                <span id="statut-longueur-communique" class="resume-auto-badge est-info">Format court</span>
+            </div>
             {% if form.contenu.help_text %}
                 <span class="helptext">{{ form.contenu.help_text }}</span>
             {% endif %}
@@ -81,6 +85,8 @@
                 </ul>
             {% endif %}
         </p>
+
+        {% include "actualities/_resume_alerte_form.html" %}
 
         <p class="champ-court">
             <label for="{{ form.date_expiration.id_for_label }}">

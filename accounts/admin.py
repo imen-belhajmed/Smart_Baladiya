@@ -20,6 +20,7 @@ class CustomUserAdmin(UserAdmin):
     list_filter = ('role', 'is_active')
     fieldsets = UserAdmin.fieldsets + (
         ('Smart Baladiya', {'fields': ('role', 'telephone')}),
+        ('Localisation & Alertes ciblées', {'fields': ('zone_residence', 'latitude', 'longitude')}),
     )
     add_fieldsets = UserAdmin.add_fieldsets + (
         ('Smart Baladiya', {'fields': ('first_name', 'last_name', 'email', 'role', 'telephone')}),

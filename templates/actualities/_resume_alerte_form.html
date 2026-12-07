@@ -1,0 +1,148 @@
+<div class="bloc-resume-formulaire champ-large" id="bloc-resume-automatique"
+     data-seuil-chars="{{ form.seuil_long_caracteres }}"
+     data-seuil-mots="{{ form.seuil_long_mots }}">
+    <div style="display: flex; justify-content: space-between; align-items: center; gap: 0.75rem; flex-wrap: wrap;">
+        <label class="resume-toggle-label" for="{{ form.generer_resume_auto.id_for_label }}">
+            {{ form.generer_resume_auto }}
+            <span>{{ form.generer_resume_auto.label }}</span>
+        </label>
+        <button type="button" id="btn-previsualiser-resume" class="btn btn-petit btn-bleu"
+                data-url="{% url 'actualites:previsualiser_resume' %}">
+            ⚡ Prévisualiser le résumé
+        </button>
+    </div>
+
+    {% if form.generer_resume_auto.help_text %}
+        <span class="helptext">{{ form.generer_resume_auto.help_text }}</span>
+    {% endif %}
+
+    <div id="panneau-apercu-resume" class="apercu-resume-box" hidden>
+        <div style="display: flex; justify-content: space-between; align-items: center; gap: 0.5rem; flex-wrap: wrap; margin-bottom: 0.45rem;">
+            <strong>✨ Aperçu « L'essentiel »</strong>
+            <span id="apercu-resume-stats" class="resume-auto-badge est-stat"></span>
+        </div>
+        <p id="apercu-resume-texte" style="margin: 0;"></p>
+    </div>
+
+    <div id="bloc-resume-personnalise">
+        <label for="{{ form.resume_auto.id_for_label }}" style="display: block; margin-bottom: 0.35rem; font-weight: 700;">
+            {{ form.resume_auto.label }}
+        </label>
+        {{ form.resume_auto }}
+        {% if form.resume_auto.help_text %}
+            <span class="helptext">{{ form.resume_auto.help_text }}</span>
+        {% endif %}
+        {% if form.resume_auto.errors %}
+            <ul class="errorlist">
+                {% for error in form.resume_auto.errors %}
+                    <li>{{ error }}</li>
+                {% endfor %}
+            </ul>
+        {% endif %}
+    </div>
+</div>
+
+<script>
+(function () {
+    const contenuInput = document.getElementById('{{ form.contenu.id_for_label }}');
+    const titreInput = document.getElementById('{{ form.titre.id_for_label }}');
+    const autoCheckbox = document.getElementById('{{ form.generer_resume_auto.id_for_label }}');
+    const resumeTextarea = document.getElementById('{{ form.resume_auto.id_for_label }}');
+    const blocResume = document.getElementById('bloc-resume-automatique');
+    const compteurEl = document.getElementById('compteur-mots-chars');
+    const statutLongEl = document.getElementById('statut-longueur-communique');
+    const btnApercu = document.getElementById('btn-previsualiser-resume');
+    const panneauApercu = document.getElementById('panneau-apercu-resume');
+    const statsApercu = document.getElementById('apercu-resume-stats');
+    const texteApercu = document.getElementById('apercu-resume-texte');
+    if (!contenuInput || !blocResume) return;
+
+    const seuilChars = parseInt(blocResume.dataset.seuilChars || '250', 10);
+    const seuilMots = parseInt(blocResume.dataset.seuilMots || '45', 10);
+
+    function mettreAJourCompteur() {
+        const texte = (contenuInput.value || '').trim();
+        const mots = texte ? texte.split(/\s+/).length : 0;
+        const chars = texte.length;
+        const estLong = chars >= seuilChars || mots >= seuilMots;
+
+        if (compteurEl) {
+            compteurEl.textContent = mots + ' mot' + (mots > 1 ? 's' : '') + ' • ' + chars + ' caractère' + (chars > 1 ? 's' : '');
+        }
+        if (statutLongEl) {
+            if (estLong) {
+                statutLongEl.textContent = '✨ Communiqué long — résumé automatique activé';
+                statutLongEl.className = 'resume-auto-badge est-stat';
+            } else {
+                statutLongEl.textContent = 'Format court (résumé dès ' + seuilMots + ' mots ou ' + seuilChars + ' car.)';
+                statutLongEl.className = 'resume-auto-badge est-info';
+            }
+        }
+    }
+
+    function synchroniserChampManuel() {
+        if (!autoCheckbox || !resumeTextarea) return;
+        const estAuto = autoCheckbox.checked;
+        resumeTextarea.readOnly = estAuto;
+        resumeTextarea.style.backgroundColor = estAuto ? '#f2f6fa' : '#ffffff';
+    }
+
+    function getCookie(name) {
+        const parts = (document.cookie || '').split(';');
+        for (const part of parts) {
+            const trimmed = part.trim();
+            if (trimmed.startsWith(name + '=')) {
+                return decodeURIComponent(trimmed.slice(name.length + 1));
+            }
+        }
+        return '';
+    }
+
+    if (btnApercu) {
+        btnApercu.addEventListener('click', function () {
+            const url = btnApercu.dataset.url;
+            const csrfInput = document.querySelector('input[name="csrfmiddlewaretoken"]');
+            const csrf = csrfInput ? csrfInput.value : getCookie('csrftoken');
+            const body = new URLSearchParams();
+            body.set('titre', titreInput ? titreInput.value : '');
+            body.set('contenu', contenuInput.value || '');
+
+            btnApercu.disabled = true;
+            fetch(url, {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/x-www-form-urlencoded;charset=UTF-8',
+                    'X-CSRFToken': csrf,
+                },
+                body: body.toString(),
+            })
+                .then(function (r) { return r.json(); })
+                .then(function (data) {
+                    if (!panneauApercu || !statsApercu || !texteApercu) return;
+                    panneauApercu.hidden = false;
+                    if (data.est_long && data.resume) {
+                        texteApercu.textContent = data.resume;
+                        const st = data.stats || {};
+                        statsApercu.textContent = '−' + (st.reduction_pct || 0) + '% • ' + (st.mots_resume || 0) + ' mots au lieu de ' + (st.mots_complet || 0);
+                        statsApercu.className = 'resume-auto-badge est-stat';
+                    } else {
+                        texteApercu.textContent = "Ce communiqué est court : il sera affiché directement sans troncature.";
+                        statsApercu.textContent = 'Format court';
+                        statsApercu.className = 'resume-auto-badge est-info';
+                    }
+                })
+                .finally(function () {
+                    btnApercu.disabled = false;
+                });
+        });
+    }
+
+    contenuInput.addEventListener('input', mettreAJourCompteur);
+    if (autoCheckbox) {
+        autoCheckbox.addEventListener('change', synchroniserChampManuel);
+    }
+    mettreAJourCompteur();
+    synchroniserChampManuel();
+})();
+</script>
+

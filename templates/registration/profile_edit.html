@@ -7,6 +7,7 @@
     {% csrf_token %}
     {{ user_form.as_p }}
     {{ profile_form.as_p }}
+    <p class="helptext">Renseignez votre quartier et/ou vos coordonnées GPS pour recevoir en priorité les alertes ciblées de votre zone.</p>
     <div class="actions">
       <button class="btn btn-bleu" type="submit">Enregistrer</button>
       <a class="btn" href="{% url 'accounts:profile' %}">Annuler</a>

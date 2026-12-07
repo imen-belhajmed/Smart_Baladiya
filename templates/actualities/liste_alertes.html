@@ -6,7 +6,12 @@
 <div class="page-header">
     <div>
         <h1>Fil d'actualités & Alertes municipales</h1>
-        <p class="sous-titre">Restez informé en temps réel des communications, arrêtés et consignes officielles.</p>
+        <p class="sous-titre">
+            Restez informé en temps réel des communications, arrêtés et consignes officielles.
+            {% if nb_resumes_disponibles %}
+                <span class="resume-auto-badge" style="margin-left: 0.4rem;">✨ {{ nb_resumes_disponibles }} résumé{{ nb_resumes_disponibles|pluralize:"s" }} automatique{{ nb_resumes_disponibles|pluralize:"s" }}</span>
+            {% endif %}
+        </p>
     </div>
     {% if user.is_authenticated and user.est_agent or user.is_staff %}
     <div>
@@ -16,6 +21,49 @@
     </div>
     {% endif %}
 </div>
+
+{# Panneau secteur résident pour recevoir les alertes ciblées locales #}
+<section id="barre-ma-zone" class="barre-ma-zone" aria-label="Mon secteur géographique">
+    <div>
+        {% if est_agent %}
+            <strong>🎯 Diffusion ciblée active :</strong>
+            <span>Vous consultez la vue agent (toutes les alertes). Utilisez les filtres ci-dessous pour vérifier un secteur.</span>
+        {% elif resident_localisation.configuree %}
+            <strong>🎯 Secteur surveillé : {{ resident_localisation.zone_label|default:"Position GPS" }}</strong>
+            {% if resident_localisation.gps_explicite %}
+                <span class="badge badge-commune">📍 {{ resident_localisation.latitude|floatformat:4 }}, {{ resident_localisation.longitude|floatformat:4 }}</span>
+            {% endif %}
+            {% if nb_alertes_hors_zone %}
+                <span style="display: block; font-size: 0.85rem; color: var(--gris); margin-top: 0.2rem;">
+                    ℹ️ {{ nb_alertes_hors_zone }} alerte{{ nb_alertes_hors_zone|pluralize:"s" }} ciblée{{ nb_alertes_hors_zone|pluralize:"s" }} concerne{{ nb_alertes_hors_zone|pluralize:"nt" }} d'autres quartiers et ne s'affiche{{ nb_alertes_hors_zone|pluralize:"nt" }} pas dans votre fil.
+                </span>
+            {% endif %}
+        {% else %}
+            <strong>📍 Indiquez votre quartier pour recevoir les alertes ciblées</strong>
+            <span style="display: block; font-size: 0.85rem; color: var(--gris); margin-top: 0.15rem;">
+                {% if nb_alertes_hors_zone %}
+                    {{ nb_alertes_hors_zone }} alerte{{ nb_alertes_hors_zone|pluralize:"s" }} ciblée{{ nb_alertes_hors_zone|pluralize:"s" }} en cours dans des secteurs précis.
+                {% else %}
+                    Choisissez votre secteur pour être averti uniquement des alertes qui vous concernent.
+                {% endif %}
+            </span>
+        {% endif %}
+    </div>
+    {% if not est_agent %}
+    <form method="post" action="{% url 'actualites:definir_ma_zone' %}" class="barre-ma-zone-form">
+        {% csrf_token %}
+        <input type="hidden" name="next" value="{{ request.get_full_path }}">
+        {{ ma_zone_form.zone_residence }}
+        <input type="hidden" name="latitude" id="ma-zone-lat" value="{% if resident_localisation.gps_explicite %}{{ resident_localisation.latitude }}{% endif %}">
+        <input type="hidden" name="longitude" id="ma-zone-lng" value="{% if resident_localisation.gps_explicite %}{{ resident_localisation.longitude }}{% endif %}">
+        <button type="button" id="btn-ma-position-resident" class="btn btn-petit" title="Détecter ma position GPS">📡 GPS</button>
+        <button type="submit" class="btn btn-petit btn-bleu">Valider mon secteur</button>
+        {% if resident_localisation.configuree %}
+            <button type="submit" name="effacer" value="1" class="btn btn-petit" title="Réinitialiser mon secteur">✕</button>
+        {% endif %}
+    </form>
+    {% endif %}
+</section>
 
 {# Bandeau d'alerte urgente en vedette au sein du fil d'actualités #}
 {% if alerte_urgente_vedette %}
@@ -29,15 +77,23 @@
                         {% if alerte_urgente_vedette.type_alerte %}
                             <span class="badge badge-type">{% if alerte_urgente_vedette.icone_type %}{{ alerte_urgente_vedette.icone_type }} {% endif %}{{ alerte_urgente_vedette.libelle_type }}</span>
                         {% endif %}
+                        {% if alerte_urgente_vedette.est_ciblee %}
+                            <span class="badge badge-zone-ciblee">🎯 {{ alerte_urgente_vedette.libelle_zone }}</span>
+                        {% endif %}
                         <strong style="color: #900C19; font-size: 1.15rem;">{{ alerte_urgente_vedette.titre }}</strong>
                     </div>
                     <p style="margin: 0; color: #4A1519;">
-                        {{ alerte_urgente_vedette.contenu|truncatewords:30 }}
+                        {% if alerte_urgente_vedette.est_long_communique %}
+                            <span class="resume-auto-badge" style="margin-right: 0.35rem;">✨ L'essentiel</span>
+                            {{ alerte_urgente_vedette.resume_court }}
+                        {% else %}
+                            {{ alerte_urgente_vedette.contenu|truncatewords:30 }}
+                        {% endif %}
                     </p>
                 </div>
             </div>
             <div>
-                <a href="{% url 'actualites:detail_alerte' alerte_urgente_vedette.pk %}" class="btn btn-rouge">
+                <a href="{% url 'actualites:detail_alerte' alerte_urgente_vedette.pk %}{% if alerte_urgente_vedette.est_long_communique %}?mode=court{% endif %}" class="btn btn-rouge">
                     Consulter l'alerte urgente →
                 </a>
             </div>
@@ -55,10 +111,24 @@
                 <option value="{{ type_def.code }}" {% if type_actif == type_def.code %}selected{% endif %}>{{ type_def.label }}</option>
             {% endfor %}
         </select>
+        {% if est_agent %}
+        <select name="portee" aria-label="Portée de diffusion" onchange="this.form.submit()">
+            <option value="">Toutes portées</option>
+            {% for code, label in portees %}
+                <option value="{{ code }}" {% if portee_active == code %}selected{% endif %}>{{ label }}</option>
+            {% endfor %}
+        </select>
+        <select name="zone" aria-label="Zone impactée" onchange="this.form.submit()">
+            <option value="">Toutes les zones</option>
+            {% for zone in zones_commune %}
+                <option value="{{ zone.code }}" {% if zone_active == zone.code %}selected{% endif %}>{{ zone.label }}</option>
+            {% endfor %}
+        </select>
+        {% endif %}
         {% if urgence_active %}<input type="hidden" name="urgence" value="{{ urgence_active }}">{% endif %}
         {% if statut_actif %}<input type="hidden" name="statut" value="{{ statut_actif }}">{% endif %}
         <button type="submit" class="btn btn-bleu">Rechercher</button>
-        {% if recherche or urgence_active or type_actif %}
+        {% if recherche or urgence_active or type_actif or zone_active or portee_active %}
             <a href="{% url 'actualites:list' %}{% if statut_actif == 'archives' %}?statut=archives{% endif %}" class="btn">Réinitialiser</a>
         {% endif %}
     </form>
@@ -110,8 +180,21 @@
                                 {% else %}
                                     <span class="badge badge-validee">Active</span>
                                 {% endif %}
+                                {% if alerte.est_ciblee %}
+                                    <span class="badge badge-zone-ciblee">
+                                        🎯 {{ alerte.libelle_zone }} &bull; {{ alerte.rayon_km }} km
+                                        {% if alerte.distance_resident_km != None %}
+                                            ({{ alerte.distance_resident_km|floatformat:1 }} km)
+                                        {% endif %}
+                                    </span>
+                                {% else %}
+                                    <span class="badge badge-commune">🌍 Toute la commune</span>
+                                {% endif %}
                                 {% if alerte.a_position %}
                                     <span class="badge badge-type">📍 Localisée</span>
+                                {% endif %}
+                                {% if alerte.est_long_communique %}
+                                    <span class="resume-auto-badge">✨ Résumé court ({{ alerte.stats_resume.temps_lecture_resume_sec }} s)</span>
                                 {% endif %}
                                 <h2 style="margin: 0;">
                                     <a href="{% url 'actualites:detail_alerte' alerte.pk %}" style="text-decoration: none; color: inherit;">
@@ -138,9 +221,34 @@
                             </div>
                         {% endif %}
 
-                        <p style="margin: 0.5rem 0 1rem; color: var(--texte); line-height: 1.6;">
-                            {{ alerte.contenu|truncatewords:40 }}
-                        </p>
+                        {% if alerte.est_long_communique %}
+                            <div class="resume-essentiel-card dans-liste">
+                                <div class="resume-essentiel-head">
+                                    <strong class="resume-essentiel-titre">✨ L'essentiel — Version courte</strong>
+                                    <div class="resume-essentiel-badges">
+                                        <span class="resume-auto-badge est-stat">−{{ alerte.stats_resume.reduction_pct }} %</span>
+                                        <span class="resume-auto-badge est-info">{{ alerte.stats_resume.mots_resume }} mots / {{ alerte.stats_resume.mots_complet }}</span>
+                                    </div>
+                                </div>
+                                <p class="resume-essentiel-texte" style="margin-bottom: 0.5rem;">{{ alerte.resume_court }}</p>
+                                <div style="display: flex; gap: 0.65rem; flex-wrap: wrap; align-items: center;">
+                                    <button type="button" class="btn-toggle-inline"
+                                            data-cible="texte-complet-{{ alerte.pk }}"
+                                            aria-expanded="false"
+                                            aria-controls="texte-complet-{{ alerte.pk }}">
+                                        📄 Afficher le texte complet
+                                    </button>
+                                    <a href="{% url 'actualites:detail_alerte' alerte.pk %}?mode=complet" style="font-size: 0.82rem; font-weight: 600;">
+                                        Lire en pleine page →
+                                    </a>
+                                </div>
+                                <div id="texte-complet-{{ alerte.pk }}" class="inline-full-preview" hidden>{{ alerte.contenu }}</div>
+                            </div>
+                        {% else %}
+                            <p style="margin: 0.5rem 0 1rem; color: var(--texte); line-height: 1.6;">
+                                {{ alerte.contenu|truncatewords:40 }}
+                            </p>
+                        {% endif %}
 
                         <div class="actions" style="margin-top: 0.5rem; justify-content: space-between;">
                             <div style="font-size: 0.88rem; color: var(--gris);">
@@ -216,4 +324,35 @@
         </div>
     </aside>
 </div>
+<script>
+(function () {
+    document.addEventListener('click', function (e) {
+        const btn = e.target.closest('.btn-toggle-inline');
+        if (!btn) return;
+        const cible = document.getElementById(btn.dataset.cible);
+        if (!cible) return;
+        const ouvrir = cible.hidden;
+        cible.hidden = !ouvrir;
+        btn.setAttribute('aria-expanded', ouvrir ? 'true' : 'false');
+        btn.textContent = ouvrir ? '⚡ Masquer le texte complet' : '📄 Afficher le texte complet';
+    });
+
+    const btnMaPos = document.getElementById('btn-ma-position-resident');
+    const formMaZone = document.querySelector('.barre-ma-zone-form');
+    const latInput = document.getElementById('ma-zone-lat');
+    const lngInput = document.getElementById('ma-zone-lng');
+    if (btnMaPos && formMaZone && latInput && lngInput) {
+        btnMaPos.addEventListener('click', function () {
+            if (!navigator.geolocation) return;
+            navigator.geolocation.getCurrentPosition(function (pos) {
+                latInput.value = pos.coords.latitude.toFixed(6);
+                lngInput.value = pos.coords.longitude.toFixed(6);
+                formMaZone.submit();
+            }, function () {
+                window.alert("Position GPS indisponible. Sélectionnez votre quartier dans la liste.");
+            });
+        });
+    }
+})();
+</script>
 {% endblock %}
