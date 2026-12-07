@@ -1,0 +1,20 @@
+<dialog class="forum-moderation-dialog" id="{{ dialog_id }}" aria-labelledby="{{ dialog_id }}-title">
+  <div class="forum-moderation-dialog-header">
+    <h2 id="{{ dialog_id }}-title">{{ dialog_title }}</h2>
+    <button type="button" class="forum-dialog-close" data-close-forum-dialog aria-label="Close">×</button>
+  </div>
+  <div class="forum-moderation-dialog-body">
+    <form method="post" action="{{ form_action }}" class="comment-create-form">
+      {% csrf_token %}
+      <label for="{{ field_id }}">Comment</label>
+      <div class="rich-text-editor">
+        {% include "forum_events/_rich_text_toolbar.html" with toolbar_label="Comment formatting" %}
+        <textarea id="{{ field_id }}" name="content" rows="8" class="rich-text-input" required></textarea>
+      </div>
+      <div class="forum-dialog-actions">
+        <button type="button" class="button secondary" data-close-forum-dialog>Cancel</button>
+        <button type="submit" class="button">{{ submit_label }}</button>
+      </div>
+    </form>
+  </div>
+</dialog>

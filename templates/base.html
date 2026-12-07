@@ -20,35 +20,25 @@
         <span class="brand-copy"><span>Smart <strong>Baladiya</strong></span><small>La ville, plus proche</small></span>
     </a>
 
-<<<<<<< HEAD
     <div class="links" aria-label="Modules de la plateforme">
         <a href="{% url 'demandes:accueil' %}"{% if request.resolver_match.namespace == 'demandes' %} class="is-current" aria-current="page"{% endif %}>Demandes</a>
         <a href="{% url 'marches:list' %}"{% if request.resolver_match.namespace == 'marches' %} class="is-current" aria-current="page"{% endif %}>Marchés</a>
         <a href="{% url 'incidents:list' %}"{% if request.resolver_match.namespace == 'incidents' %} class="is-current" aria-current="page"{% endif %}>Incidents</a>
-        <a href="{% url 'forum:dashboard' %}"{% if request.resolver_match.namespace == 'forum' %} class="is-current" aria-current="page"{% endif %}>Forum</a>
-        <a href="{% url 'actualites:list' %}"{% if request.resolver_match.namespace == 'actualites' %} class="is-current" aria-current="page"{% endif %}>Actualités</a>
-        <a href="{% url 'collecte:route_list' %}"{% if request.resolver_match.namespace == 'collecte' %} class="is-current" aria-current="page"{% endif %}>Collecte</a>
+        <a href="{% url 'forum:dashboard' %}"{% if request.resolver_match.namespace == 'forum' %} class="is-current" aria-current="page"{% endif %}>Forum &amp; &Eacute;v&eacute;nements</a>
+        <a href="{% url 'actualites:list' %}"{% if request.resolver_match.namespace == 'actualites' %} class="is-current" aria-current="page"{% endif %}>Actualit&eacute;s &amp; Alertes</a>
+        <a href="{% url 'collecte:route_list' %}"{% if request.resolver_match.namespace == 'collecte' %} class="is-current" aria-current="page"{% endif %}>D&eacute;chets &amp; Collecte</a>
         {% if user.is_authenticated %}
             <a href="{% url 'accounts:dashboard' %}"{% if request.resolver_match.namespace == 'accounts' and request.resolver_match.url_name == 'dashboard' %} class="is-current" aria-current="page"{% endif %}>Mon espace</a>
             {% if user.est_administrateur %}
-                <a href="{% url 'accounts:role-management' %}"{% if request.resolver_match.url_name == 'role-management' %} class="is-current" aria-current="page"{% endif %}>Comptes & rôles</a>
+                <a href="{% url 'accounts:role-management' %}"{% if request.resolver_match.url_name == 'role-management' %} class="is-current" aria-current="page"{% endif %}>Comptes &amp; r&ocirc;les</a>
             {% endif %}
         {% endif %}
-=======
-    <div class="links">
-        <a href="{% url 'demandes:accueil' %}">Demandes</a>
-        <a href="{% url 'marches:list' %}">Marchés</a>
-        <a href="{% url 'incidents:list' %}">Incidents</a>
-        <a href="{% url 'forum:dashboard' %}">Forum & Événements</a>
-        <a href="{% url 'actualites:list' %}">Actualités & Alertes</a>
-        <a href="{% url 'collecte:route_list' %}">Déchets & Collecte</a>
->>>>>>> 72fff34 (changes)
     </div>
 
     <div class="user">
         {% if user.is_authenticated %}
             <a class="user-profile-link" href="{% url 'accounts:dashboard' %}">
-                <span class="user-avatar" aria-hidden="true">{{ user.username|slice:":1"|upper }}</span>
+                {% include "forum_events/_member_avatar.html" with avatar_user=user avatar_class="user-avatar" %}
                 <span class="user-copy"><span>{{ user|truncatechars:24 }}</span><small>{{ user.get_role_display }}</small></span>
             </a>
 

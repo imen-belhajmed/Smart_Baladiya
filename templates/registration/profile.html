@@ -11,11 +11,7 @@
 </div>
 
 <section class="card">
-  {% if member_profile.image %}
-    <img src="{{ member_profile.image.url }}" alt="Photo de {{ profile.username }}" width="160" style="border-radius:10px;">
-  {% else %}
-    <p>Aucune photo de profil.</p>
-  {% endif %}
+  <p>{% include "forum_events/_member_avatar.html" with avatar_user=profile avatar_class="profile-picture" avatar_alt="Photo de "|add:profile.username %}</p>
   <dl class="details">
     <dt>Nom d'utilisateur</dt><dd>{{ profile.username }}</dd>
     <dt>Nom</dt><dd>{{ profile.get_full_name|default:"-" }}</dd>

@@ -1,0 +1,10 @@
+<nav class="profile-activity-actions" aria-label="Member activity">
+  <a class="profile-activity-button{% if profile_section == 'threads' %} is-active{% endif %}" href="{% url 'forum:profile-threads' profile.username %}" aria-label="View threads ({{ profile_thread_count }})" title="Threads"{% if profile_section == "threads" %} aria-current="page"{% endif %}>
+    <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M6 3h8l4 4v14H6z"/><path d="M14 3v5h5M9 12h6M9 16h6"/></svg>
+    <span class="profile-activity-count" aria-hidden="true">{{ profile_thread_count }}</span>
+  </a>
+  <a class="profile-activity-button{% if profile_section == 'comments' %} is-active{% endif %}" href="{% url 'forum:profile-comments' profile.username %}" aria-label="View comments ({{ profile_comment_count }})" title="Comments"{% if profile_section == "comments" %} aria-current="page"{% endif %}>
+    <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 5h16v12H9l-5 4V5Z"/><path d="M8 10h8M8 14h5"/></svg>
+    <span class="profile-activity-count" aria-hidden="true">{{ profile_comment_count }}</span>
+  </a>
+</nav>

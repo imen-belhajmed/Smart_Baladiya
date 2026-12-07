@@ -11,6 +11,14 @@ _CITIZEN_MODULES = (
     ("Information", "Actualités municipales", "Consultez les informations et alertes de la commune.", "◉", "actualites:list"),
 )
 
+_MODERATION_CARD = (
+    "Communauté",
+    "File de modération",
+    "Examinez les signalements, contenus signalés et propositions d’événements.",
+    "⚑",
+    "forum:moderation-queue",
+)
+
 _AGENT_MODULES = (
     ("Administratif", "Demandes administratives", "Traitez les demandes des citoyens et suivez les délais.", "▤", "demandes:accueil"),
     ("Vie locale", "Marchés & vendeurs", "Gérez les emplacements, les demandes et les permis.", "⌂", "marches:list"),
@@ -46,6 +54,16 @@ def module_cards_for(user):
         modules = _ADMIN_MODULES
     else:
         modules = _ROLE_MODULES.get(user.role, ())
+
+    if (
+        user.is_active
+        and (
+            user.is_superuser
+            or user.is_staff
+            or user.role == User.Role.MODERATEUR
+        )
+    ):
+        modules = modules + (_MODERATION_CARD,)
 
     return [
         {

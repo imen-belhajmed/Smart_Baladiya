@@ -6,6 +6,8 @@ from PIL import Image, UnidentifiedImageError
 from django.conf import settings
 from django.core.exceptions import ValidationError
 from django.db import models
+from django.db.models import Q
+from django.utils import timezone
 
 
 MAX_MEDIA_SIZE = 25 * 1024 * 1024
@@ -66,7 +68,26 @@ class Category(models.Model):
         return self.name
 
 
-class Thread(models.Model):
+class ModerationStatus(models.TextChoices):
+    APPROVED = "approved", "Approved"
+    FLAGGED = "flagged", "Flagged for review"
+    HIDDEN = "hidden", "Hidden"
+
+
+class ModeratedContent(models.Model):
+    moderation_status = models.CharField(
+        max_length=12,
+        choices=ModerationStatus.choices,
+        default=ModerationStatus.APPROVED,
+    )
+    moderation_reason = models.TextField(blank=True)
+    ai_moderation_suggestion = models.JSONField(default=dict, blank=True)
+
+    class Meta:
+        abstract = True
+
+
+class Thread(ModeratedContent, models.Model):
     class Kind(models.TextChoices):
         DISCUSSION = "discussion", "Discussion"
         EVENT = "event", "Event"
@@ -248,7 +269,7 @@ class ThreadMedia(models.Model):
         }.get(extension, "")
 
 
-class Comment(models.Model):
+class Comment(ModeratedContent, models.Model):
     thread = models.ForeignKey(
         Thread, on_delete=models.CASCADE, related_name="comments"
     )
@@ -259,6 +280,14 @@ class Comment(models.Model):
         null=True,
         blank=True,
     )
+    parent = models.ForeignKey(
+        "self",
+        on_delete=models.CASCADE,
+        related_name="replies",
+        null=True,
+        blank=True,
+    )
+    is_locked = models.BooleanField(default=False)
     content = models.TextField()
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
@@ -269,6 +298,359 @@ class Comment(models.Model):
     def __str__(self):
         return f"Comment on {self.thread}"
 
+    def clean(self):
+        errors = {}
+        if self.parent_id and self.thread_id and self.parent.thread_id != self.thread_id:
+            errors["parent"] = "A reply must belong to the same discussion as its parent."
+        if self.parent_id and self.parent.parent_id:
+            errors["parent"] = "Replies can only be one level deep."
+        if errors:
+            raise ValidationError(errors)
+
+
+class ForumLike(models.Model):
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="forum_likes",
+    )
+    thread = models.ForeignKey(
+        Thread,
+        on_delete=models.CASCADE,
+        related_name="likes",
+        null=True,
+        blank=True,
+    )
+    comment = models.ForeignKey(
+        Comment,
+        on_delete=models.CASCADE,
+        related_name="likes",
+        null=True,
+        blank=True,
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [
+            models.CheckConstraint(
+                condition=(
+                    Q(thread__isnull=False, comment__isnull=True)
+                    | Q(thread__isnull=True, comment__isnull=False)
+                ),
+                name="forum_like_exactly_one_target",
+            ),
+            models.UniqueConstraint(
+                fields=["user", "thread"],
+                condition=Q(thread__isnull=False),
+                name="forum_unique_thread_like",
+            ),
+            models.UniqueConstraint(
+                fields=["user", "comment"],
+                condition=Q(comment__isnull=False),
+                name="forum_unique_comment_like",
+            ),
+        ]
+
+
+class ContentReport(models.Model):
+    class Reason(models.TextChoices):
+        SPAM = "spam", "Spam"
+        HARASSMENT = "harassment", "Harassment"
+        HATEFUL = "hateful", "Hateful content"
+        MISINFORMATION = "misinformation", "Misleading information"
+        OTHER = "other", "Other"
+
+    class Status(models.TextChoices):
+        OPEN = "open", "Open"
+        REVIEWED = "reviewed", "Reviewed"
+        DISMISSED = "dismissed", "Dismissed"
+
+    reporter = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        related_name="forum_reports",
+        null=True,
+        blank=True,
+    )
+    thread = models.ForeignKey(
+        Thread,
+        on_delete=models.CASCADE,
+        related_name="reports",
+        null=True,
+        blank=True,
+    )
+    comment = models.ForeignKey(
+        Comment,
+        on_delete=models.CASCADE,
+        related_name="reports",
+        null=True,
+        blank=True,
+    )
+    reason = models.CharField(max_length=20, choices=Reason.choices)
+    details = models.CharField(max_length=500, blank=True)
+    status = models.CharField(
+        max_length=12, choices=Status.choices, default=Status.OPEN
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+    reviewed_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+        constraints = [
+            models.CheckConstraint(
+                condition=(
+                    Q(thread__isnull=False, comment__isnull=True)
+                    | Q(thread__isnull=True, comment__isnull=False)
+                ),
+                name="forum_report_exactly_one_target",
+            ),
+            models.UniqueConstraint(
+                fields=["reporter", "thread"],
+                condition=Q(thread__isnull=False, comment__isnull=True),
+                name="forum_unique_thread_reporter",
+            ),
+            models.UniqueConstraint(
+                fields=["reporter", "comment"],
+                condition=Q(comment__isnull=False, thread__isnull=True),
+                name="forum_unique_comment_reporter",
+            ),
+        ]
+
+    def clean(self):
+        if bool(self.thread_id) == bool(self.comment_id):
+            raise ValidationError("A report must target exactly one thread or comment.")
+
+    def __str__(self):
+        return f"{self.get_reason_display()} report"
+
+
+class ForumSanction(models.Model):
+    class Kind(models.TextChoices):
+        WARNING = "warning", "Warning"
+        BAN = "ban", "Forum ban"
+
+    class Scope(models.TextChoices):
+        THREADS = "threads", "Cannot start discussions; comments allowed"
+        FORUM = "forum", "Cannot post discussions or comments"
+        ACCOUNT = "account", "Account locked; sign-in blocked"
+
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="forum_sanctions",
+    )
+    moderator = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        related_name="issued_forum_sanctions",
+        null=True,
+        blank=True,
+    )
+    kind = models.CharField(max_length=12, choices=Kind.choices)
+    scope = models.CharField(
+        max_length=12,
+        choices=Scope.choices,
+        default=Scope.FORUM,
+    )
+    reason = models.TextField()
+    created_at = models.DateTimeField(auto_now_add=True)
+    expires_at = models.DateTimeField(null=True, blank=True)
+    revoked_at = models.DateTimeField(null=True, blank=True)
+    revoked_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        related_name="revoked_forum_sanctions",
+        null=True,
+        blank=True,
+    )
+
+    class Meta:
+        ordering = ["-created_at"]
+
+    @property
+    def is_active(self):
+        return self.revoked_at is None and (
+            self.expires_at is None or self.expires_at > timezone.now()
+        )
+
+    def __str__(self):
+        return f"{self.get_kind_display()} for {self.user}"
+
+
+class ModerationAction(models.Model):
+    class Kind(models.TextChoices):
+        APPROVE = "approve", "Approve"
+        EDIT = "edit", "Edit"
+        HIDE = "hide", "Hide"
+        RESTORE = "restore", "Restore"
+        DELETE = "delete", "Delete"
+        LOCK = "lock", "Lock thread"
+        UNLOCK = "unlock", "Unlock thread"
+        WARN = "warn", "Warn member"
+        BAN = "ban", "Ban member"
+        UNBAN = "unban", "Remove forum ban"
+        DISMISS_REPORT = "dismiss_report", "Dismiss report"
+        REVIEW_REPORT = "review_report", "Review report"
+        REVOKE_SANCTION = "revoke_sanction", "Revoke sanction"
+        PROMOTE_EVENT = "promote_event", "Promote event suggestion"
+        DISMISS_EVENT = "dismiss_event", "Dismiss event suggestion"
+        ADD_NOTE = "add_note", "Add private note"
+
+    moderator = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        related_name="forum_moderation_actions",
+        null=True,
+        blank=True,
+    )
+    target_user = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        related_name="forum_moderation_received",
+        null=True,
+        blank=True,
+    )
+    thread = models.ForeignKey(
+        Thread,
+        on_delete=models.SET_NULL,
+        related_name="moderation_actions",
+        null=True,
+        blank=True,
+    )
+    comment = models.ForeignKey(
+        Comment,
+        on_delete=models.SET_NULL,
+        related_name="moderation_actions",
+        null=True,
+        blank=True,
+    )
+    report = models.ForeignKey(
+        ContentReport,
+        on_delete=models.SET_NULL,
+        related_name="moderation_actions",
+        null=True,
+        blank=True,
+    )
+    sanction = models.ForeignKey(
+        ForumSanction,
+        on_delete=models.SET_NULL,
+        related_name="moderation_actions",
+        null=True,
+        blank=True,
+    )
+    kind = models.CharField(max_length=20, choices=Kind.choices)
+    reason = models.TextField(blank=True)
+    content_snapshot = models.TextField(blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+
+    def __str__(self):
+        return f"{self.get_kind_display()} at {self.created_at:%Y-%m-%d %H:%M}"
+
+
+class ModerationRule(models.Model):
+    phrase = models.CharField(max_length=120, unique=True)
+    reason = models.CharField(max_length=200, blank=True)
+    is_active = models.BooleanField(default=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["phrase"]
+
+    def __str__(self):
+        return self.phrase
+
+
+class ModerationNote(models.Model):
+    moderator = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        related_name="forum_moderation_notes",
+        null=True,
+        blank=True,
+    )
+    thread = models.ForeignKey(
+        Thread,
+        on_delete=models.CASCADE,
+        related_name="moderation_notes",
+        null=True,
+        blank=True,
+    )
+    comment = models.ForeignKey(
+        Comment,
+        on_delete=models.CASCADE,
+        related_name="moderation_notes",
+        null=True,
+        blank=True,
+    )
+    content = models.TextField()
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["created_at"]
+        constraints = [
+            models.CheckConstraint(
+                condition=(
+                    Q(thread__isnull=False, comment__isnull=True)
+                    | Q(thread__isnull=True, comment__isnull=False)
+                ),
+                name="forum_note_exactly_one_target",
+            )
+        ]
+
+    def clean(self):
+        if bool(self.thread_id) == bool(self.comment_id):
+            raise ValidationError("A note must target exactly one thread or comment.")
+
+
+class DetectedEventCandidate(models.Model):
+    class Status(models.TextChoices):
+        SUGGESTED = "suggested", "Suggested"
+        PROMOTED = "promoted", "Promoted"
+        DISMISSED = "dismissed", "Dismissed"
+
+    source_thread = models.ForeignKey(
+        Thread,
+        on_delete=models.CASCADE,
+        related_name="event_candidates",
+    )
+    source_comment = models.ForeignKey(
+        Comment,
+        on_delete=models.SET_NULL,
+        related_name="event_candidates",
+        null=True,
+        blank=True,
+    )
+    promoted_thread = models.ForeignKey(
+        Thread,
+        on_delete=models.SET_NULL,
+        related_name="promoted_event_candidates",
+        null=True,
+        blank=True,
+    )
+    suggested_title = models.CharField(max_length=200)
+    date_text = models.CharField(max_length=120, blank=True)
+    detected_start = models.DateTimeField(null=True, blank=True)
+    location_hint = models.CharField(max_length=255, blank=True)
+    confidence = models.DecimalField(max_digits=3, decimal_places=2, default=0.50)
+    status = models.CharField(
+        max_length=12, choices=Status.choices, default=Status.SUGGESTED
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["detected_start", "-created_at"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["source_thread", "date_text"],
+                name="forum_unique_event_candidate_date",
+            )
+        ]
+
+    def __str__(self):
+        return self.suggested_title
 
 class MemberProfile(models.Model):
     user = models.OneToOneField(

@@ -1,12 +1,36 @@
 {% extends "base.html" %}
+{% load static %}
 {% block title %}Modifier mon profil{% endblock %}
+{% block extra_scripts %}
+  {{ block.super }}
+  <script src="{% static 'js/profile_image_cropper.js' %}" defer></script>
+{% endblock %}
 {% block content %}
 <h1>Modifier mon profil</h1>
 <section class="card">
-  <form method="post" enctype="multipart/form-data" class="formulaire">
+  <form method="post" enctype="multipart/form-data" class="formulaire" data-profile-image-form>
     {% csrf_token %}
     {{ user_form.as_p }}
-    {{ profile_form.as_p }}
+    {% if profile_form.instance.image %}
+      <div class="profile-image-current">
+        <p>Photo de profil actuelle</p>
+        <img src="{{ profile_form.instance.image.url }}" alt="Photo de profil actuelle" class="profile-picture">
+      </div>
+    {% endif %}
+    <div class="form-field">
+      {{ profile_form.image.label_tag }}
+      {{ profile_form.image }}
+      {{ profile_form.image.errors }}
+    </div>
+    <section class="profile-image-editor" data-profile-image-editor hidden aria-label="Adjust profile picture">
+      <p>Drag the picture to position it, then adjust the zoom.</p>
+      <div class="profile-crop-stage" data-profile-crop-stage>
+        <img data-profile-crop-image alt="">
+      </div>
+      <label for="profile-image-zoom">Zoom</label>
+      <input id="profile-image-zoom" type="range" min="1" max="3" step="0.01" value="1" data-profile-crop-zoom>
+      <p class="meta" data-profile-crop-status aria-live="polite"></p>
+    </section>
     <p class="helptext">Renseignez votre quartier et/ou vos coordonnées GPS pour recevoir en priorité les alertes ciblées de votre zone.</p>
     <div class="actions">
       <button class="btn btn-bleu" type="submit">Enregistrer</button>

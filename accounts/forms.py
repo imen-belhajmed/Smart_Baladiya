@@ -129,6 +129,9 @@ class MemberProfileForm(forms.ModelForm):
     class Meta:
         model = MemberProfile
         fields = ("image",)
+        widgets = {
+            "image": forms.ClearableFileInput(attrs={"accept": "image/*"})
+        }
 
     def clean_image(self):
         image = self.cleaned_data.get("image")

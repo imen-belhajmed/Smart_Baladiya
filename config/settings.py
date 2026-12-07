@@ -83,6 +83,7 @@ DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'
 
 # ===== Authentification =====
 AUTH_USER_MODEL = 'accounts.User'
+AUTHENTICATION_BACKENDS = ['accounts.backends.ForumAccountLockBackend']
 LOGIN_URL = 'accounts:login'
 LOGIN_REDIRECT_URL = 'accounts:dashboard'
 LOGOUT_REDIRECT_URL = 'home'
@@ -90,3 +91,20 @@ LOGOUT_REDIRECT_URL = 'home'
 # ===== Fichiers médias (uploads) =====
 MEDIA_URL = '/media/'
 MEDIA_ROOT = BASE_DIR / 'media'
+
+GROQ_API_KEY = os.getenv('GROQ_API_KEY', '')
+GROQ_MODERATION_MODEL = os.getenv(
+    'GROQ_MODERATION_MODEL',
+    'qwen/qwen3.8-27b',
+)
+GROQ_VISION_MODEL = os.getenv(
+    'GROQ_VISION_MODEL',
+    'qwen/qwen3.8-27b',
+)
+FORUM_AI_MODERATION_ENABLED = os.getenv(
+    'FORUM_AI_MODERATION_ENABLED',
+    'False',
+).lower() in {'1', 'true', 'yes'}
+FORUM_AI_MODERATION_MIN_CONFIDENCE = int(
+    os.getenv('FORUM_AI_MODERATION_MIN_CONFIDENCE', '70')
+)

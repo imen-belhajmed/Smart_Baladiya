@@ -8,9 +8,17 @@
       <p>{% if category and category.description %}{{ category.description }}{% else %}Join your neighbors in sharing ideas, questions, and local updates.{% endif %}</p>
     </div>
     {% if user.is_authenticated %}
-      <a class="button new-discussion-button" href="{% url 'forum:thread-create' %}">{{ create_label }}</a>
+      <div class="heading-actions">
+        {% if not is_forum_banned and not is_thread_creation_banned %}<a class="button new-discussion-button" href="{% url 'forum:thread-create' %}">{{ create_label }}</a>{% endif %}
+        {% if can_moderate %}<a class="button secondary" href="{% url 'forum:moderation-queue' %}">Moderation queue</a>{% endif %}
+      </div>
     {% endif %}
   </div>
+  {% if is_forum_banned %}
+    <p class="sanction-notice" role="status">Your forum account is suspended. You can still browse and report content.</p>
+  {% elif is_thread_creation_banned %}
+    <p class="sanction-notice" role="status">You cannot start new discussions right now, but you can still comment.</p>
+  {% endif %}
   {% if not category and not is_event_list %}
     {% include "forum_events/_upcoming_events.html" %}
   {% endif %}
@@ -29,6 +37,11 @@
         </div>
         {% if search_query %}<a class="clear-search" href="{% url 'forum:thread-list' %}">Clear search</a>{% endif %}
       </div>
+      <form class="forum-search" method="get">
+        <label for="forum-search-query">Search {{ page_title|lower }}</label>
+        <input id="forum-search-query" type="search" name="q" value="{{ search_query }}" maxlength="200">
+        <button type="submit">Search</button>
+      </form>
       {% for thread in threads %}
         {% include "forum_events/_thread_card.html" %}
       {% empty %}
@@ -38,6 +51,17 @@
           {% if search_query %}<a class="button secondary" href="{% url 'forum:thread-list' %}">Browse all discussions</a>{% endif %}
         </div>
       {% endfor %}
+      {% if is_paginated %}
+        <nav class="forum-pagination" aria-label="Pagination">
+          {% if page_obj.has_previous %}
+            <a href="?{% if search_query %}q={{ search_query|urlencode }}&amp;{% endif %}page={{ page_obj.previous_page_number }}">Previous</a>
+          {% endif %}
+          <span>Page {{ page_obj.number }} of {{ page_obj.paginator.num_pages }}</span>
+          {% if page_obj.has_next %}
+            <a href="?{% if search_query %}q={{ search_query|urlencode }}&amp;{% endif %}page={{ page_obj.next_page_number }}">Next</a>
+          {% endif %}
+        </nav>
+      {% endif %}
     </section>
     {% if not category and not is_event_list and categories %}
       <aside class="forum-sidebar" aria-label="Forum categories">

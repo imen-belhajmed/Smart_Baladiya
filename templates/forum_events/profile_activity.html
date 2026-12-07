@@ -1,0 +1,30 @@
+{% extends "forum_events/base.html" %}
+{% load forum_formatting %}
+{% block title %}{% if profile_section == "threads" %}Threads{% else %}Comments{% endif %} by {% if profile.is_superuser %}Admin{% else %}{{ profile.username }}{% endif %}{% endblock %}
+{% block content %}
+  {% include "forum_events/_profile_activity_nav.html" %}
+  <p><a class="back-link" href="{% url 'forum:profile' profile.username %}">Back to profile</a></p>
+  {% if profile_section == "threads" %}
+    <section id="member-threads" aria-labelledby="member-threads-heading">
+      <h1 id="member-threads-heading">Threads by {% if profile.is_superuser %}Admin{% else %}{{ profile.username }}{% endif %}</h1>
+      {% for thread in profile_threads %}
+        {% include "forum_events/_thread_card.html" %}
+      {% empty %}
+        <p>This member has not created any threads.</p>
+      {% endfor %}
+    </section>
+  {% elif profile_section == "comments" %}
+    <section id="member-comments" aria-labelledby="member-comments-heading">
+      <h1 id="member-comments-heading">Comments by {% if profile.is_superuser %}Admin{% else %}{{ profile.username }}{% endif %}</h1>
+      {% for comment in profile_comments %}
+        <article class="card profile-activity-comment">
+          <p>On <a href="{% url 'forum:thread-detail' comment.thread.pk %}">{{ comment.thread.title }}</a></p>
+          <div class="thread-content">{{ comment.content|forum_markdown }}</div>
+          <div class="meta">{{ comment.created_at|date:"M j, Y, P" }}</div>
+        </article>
+      {% empty %}
+        <p>This member has not commented yet.</p>
+      {% endfor %}
+    </section>
+  {% endif %}
+{% endblock %}

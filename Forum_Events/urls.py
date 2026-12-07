@@ -6,6 +6,57 @@ app_name = "forum"
 
 urlpatterns = [
     path("", views.DashboardView.as_view(), name="dashboard"),
+    path("moderation/", views.ModerationQueueView.as_view(), name="moderation-queue"),
+    path(
+        "moderation/updates/",
+        views.moderation_queue_updates,
+        name="moderation-queue-updates",
+    ),
+    path(
+        "moderation/content/<str:target_type>/<int:pk>/",
+        views.moderate_content,
+        name="moderate-content",
+    ),
+    path(
+        "moderation/reports/<int:pk>/review/",
+        views.review_report,
+        name="moderation-report-review",
+    ),
+    path(
+        "moderation/notes/<str:target_type>/<int:pk>/",
+        views.add_moderation_note,
+        name="moderation-note-create",
+    ),
+    path(
+        "moderation/members/<int:user_id>/sanctions/",
+        views.create_forum_sanction,
+        name="moderation-sanction-create",
+    ),
+    path(
+        "moderation/sanctions/<int:pk>/revoke/",
+        views.revoke_forum_sanction,
+        name="moderation-sanction-revoke",
+    ),
+    path(
+        "moderation/rules/create/",
+        views.create_moderation_rule,
+        name="moderation-rule-create",
+    ),
+    path(
+        "moderation/rules/<int:pk>/toggle/",
+        views.toggle_moderation_rule,
+        name="moderation-rule-toggle",
+    ),
+    path(
+        "moderation/events/<int:pk>/promote/",
+        views.promote_event_candidate,
+        name="moderation-event-promote",
+    ),
+    path(
+        "moderation/events/<int:pk>/dismiss/",
+        views.dismiss_event_candidate,
+        name="moderation-event-dismiss",
+    ),
     path("categories/", views.CategoryListView.as_view(), name="category-list"),
     path(
         "categories/create/",
@@ -29,6 +80,16 @@ urlpatterns = [
     ),
     path("discussions/", views.ThreadListView.as_view(), name="thread-list"),
     path("events/", views.EventListView.as_view(), name="event-list"),
+    path(
+        "content/<str:target_type>/<int:pk>/report/",
+        views.report_content,
+        name="content-report",
+    ),
+    path(
+        "content/<str:target_type>/<int:pk>/like/",
+        views.toggle_content_like,
+        name="content-like-toggle",
+    ),
     path(
         "members/<str:username>/edit/",
         views.ProfileUpdateView.as_view(),
@@ -66,6 +127,11 @@ urlpatterns = [
         "threads/<int:thread_pk>/comments/create/",
         views.ThreadCommentCreateView.as_view(),
         name="comment-create",
+    ),
+    path(
+        "threads/<int:thread_pk>/comments/<int:parent_pk>/reply/",
+        views.ThreadCommentCreateView.as_view(),
+        name="comment-reply",
     ),
     path(
         "comments/<int:pk>/edit/",

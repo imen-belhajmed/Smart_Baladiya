@@ -159,6 +159,21 @@ class SignupRoleRegistrationTests(TestCase):
         self.assertContains(response, "Collecte des déchets")
         self.assertNotContains(response, "Demandes administratives")
         self.assertNotContains(response, "Forum & événements")
+        self.assertNotContains(response, "File de modération")
+
+    def test_moderator_dashboard_lists_the_moderation_queue(self):
+        user = get_user_model().objects.create_user(
+            username="forum-moderator",
+            password="Strong-Passphrase-2026!",
+            role=get_user_model().Role.MODERATEUR,
+        )
+        self.client.force_login(user)
+
+        response = self.client.get(reverse("accounts:dashboard"))
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "File de modération")
+        self.assertContains(response, reverse("forum:moderation-queue"))
 
     def test_authenticated_home_redirects_to_the_role_workspace(self):
         user = get_user_model().objects.create_user(

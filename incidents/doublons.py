@@ -1,3 +1,4 @@
+import base64
 import io
 import json
 import logging
@@ -6,11 +7,10 @@ import os
 from datetime import timedelta
 
 from django.utils import timezone
-from google import genai
-from google.genai import types
+from groq import Groq
 from PIL import Image
 
-from .classifier import MODELE
+from .classifier import VISION_MODEL
 from .models import Incident
 
 RAYON_METRES = 150       # distance maximale entre deux signalements voisins
@@ -120,37 +120,60 @@ def _reduire(donnees):
 
 
 def _comparer_par_ia(incident, octets_incident, candidats):
-    contenu = [f"Signalement À VÉRIFIER : « {incident.titre} » — {incident.description[:300]}"]
+    contenu = [
+        {
+            "type": "text",
+            "text": f"Signalement À VÉRIFIER : « {incident.titre} » — "
+            f"{incident.description[:300]}",
+        }
+    ]
+    images_count = 0
     if octets_incident:
-        contenu.append(types.Part.from_bytes(data=_reduire(octets_incident), mime_type="image/jpeg"))
+        contenu.append(
+            {
+                "type": "image_url",
+                "image_url": {
+                    "url": "data:image/jpeg;base64,"
+                    + base64.b64encode(_reduire(octets_incident)).decode("ascii")
+                },
+            }
+        )
+        images_count += 1
 
     for i, (distance, autre, octets) in enumerate(candidats, start=1):
-        contenu.append(
-            f"Signalement existant n°{i} : « {autre.titre} » — {autre.description[:300]} "
-            f"(à {round(distance)} m, le {autre.date_signalement:%d/%m/%Y})"
-        )
-        if octets:
-            try:
-                contenu.append(types.Part.from_bytes(data=_reduire(octets), mime_type="image/jpeg"))
-            except Exception:
-                pass
-    contenu.append(QUESTION)
+        contenu.append({
+            "type": "text",
+            "text": f"Signalement existant n°{i} : « {autre.titre} » — "
+            f"{autre.description[:300]} (à {round(distance)} m, "
+            f"le {autre.date_signalement:%d/%m/%Y})",
+        })
+        if octets and images_count < 3:
+            contenu.append(
+                {
+                    "type": "image_url",
+                    "image_url": {
+                        "url": "data:image/jpeg;base64,"
+                        + base64.b64encode(_reduire(octets)).decode("ascii")
+                    },
+                }
+            )
+            images_count += 1
+    contenu.append({"type": "text", "text": QUESTION})
 
-    client = genai.Client(
-        api_key=os.environ.get("GEMINI_API_KEY"),
-        http_options=types.HttpOptions(timeout=20000),  # 20 secondes
+    response = Groq(
+        api_key=os.environ.get("GROQ_API_KEY"),
+        timeout=20.0,
+        max_retries=0,
+    ).chat.completions.create(
+        model=VISION_MODEL,
+        messages=[{"role": "user", "content": contenu}],
+        response_format={"type": "json_object"},
+        temperature=0,
+        max_completion_tokens=200,
     )
-    reponse = client.models.generate_content(
-        model=MODELE,
-        contents=contenu,
-        config=types.GenerateContentConfig(
-            response_mime_type="application/json",
-            temperature=0,
-        ),
-    )
-    texte = (reponse.text or "").strip()
-    texte = texte.removeprefix("```json").removeprefix("```").removesuffix("```").strip()
-    resultat = json.loads(texte)
+    if not response.choices or not response.choices[0].message.content:
+        raise ValueError("Groq returned an empty duplicate-detection response.")
+    resultat = json.loads(response.choices[0].message.content)
     numero = int(resultat.get("correspondance", 0))
     confiance = max(0, min(100, int(resultat.get("confiance", 0))))
     return numero, confiance, str(resultat.get("explication", ""))[:200]

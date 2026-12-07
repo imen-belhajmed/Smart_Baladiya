@@ -1,0 +1,16 @@
+{{ form.non_field_errors }}
+{% for field in form %}
+  <div class="form-field{% if field.name == 'event_start' or field.name == 'event_end' or field.name == 'location' or field.name == 'header_image' %} event-form-field{% endif %}">
+    {{ field.label_tag }}
+    {% if field.name == "content" %}
+      <div class="rich-text-editor">
+        {% include "forum_events/_rich_text_toolbar.html" with toolbar_label="Description formatting" %}
+        {{ field }}
+      </div>
+    {% else %}
+      {{ field }}
+    {% endif %}
+    {% if field.help_text %}<small class="helptext">{{ field.help_text }}</small>{% endif %}
+    {{ field.errors }}
+  </div>
+{% endfor %}

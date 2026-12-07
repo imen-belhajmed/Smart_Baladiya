@@ -1,0 +1,11 @@
+{% if suggestion.flagged %}
+  <aside class="ai-moderation-suggestion">
+    <strong>Groq AI suggestion · {{ suggestion.confidence }}% confidence · Not applied</strong>
+    <p>{{ suggestion.reason }}</p>
+    <p>Suggested content action: {{ suggestion.content_action|title }}</p>
+    <p>Suggested member action: {{ suggestion.member_action|title }}</p>
+    {% if suggestion.member_action == "ban" %}
+      <p>Suggested ban scope: {{ suggestion.sanction_scope|title }} · {% if suggestion.duration_days %}{{ suggestion.duration_days }} days{% else %}permanent{% endif %}</p>
+    {% endif %}
+  </aside>
+{% endif %}

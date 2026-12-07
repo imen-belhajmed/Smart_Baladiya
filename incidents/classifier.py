@@ -1,12 +1,12 @@
+import base64
 import io
 import json
 import logging
 import os
 
 from dotenv import load_dotenv
-from google import genai
-from google.genai import types
-from PIL import Image
+from groq import Groq, GroqError
+from PIL import Image, UnidentifiedImageError
 
 from .models import CategorieIncident
 
@@ -22,7 +22,7 @@ CATEGORIES_IA = {
 }
 CLES_VALIDES = set(CATEGORIES_IA) | {"autre", "hors_sujet"}
 
-MODELE = os.environ.get("CLASSIFIER_MODEL", "gemini-2.5-flash")
+VISION_MODEL = os.environ.get("GROQ_VISION_MODEL", "qwen/qwen3.8-27b")
 
 PROMPT = """Tu analyses une photo envoyée par un citoyen pour signaler un problème urbain.
 Classe-la dans UNE seule catégorie :
@@ -49,43 +49,69 @@ def _preparer_image(fichier):
 
 def classer_image(fichier):
     """Retourne {"ok": True, "cle", "confiance", "explication", "pertinente"} ou {"ok": False}."""
-    try:
-        client = genai.Client(
-            api_key=os.environ.get("GEMINI_API_KEY"),
-            http_options=types.HttpOptions(timeout=15000),  # 15 secondes
-        )
-        reponse = client.models.generate_content(
-            model=MODELE,
-            contents=[
-                types.Part.from_bytes(data=_preparer_image(fichier), mime_type="image/jpeg"),
-                PROMPT,
-            ],
-            config=types.GenerateContentConfig(
-                response_mime_type="application/json",
-                temperature=0,
-            ),
-        )
-        texte = (reponse.text or "").strip()
-        texte = texte.removeprefix("```json").removeprefix("```").removesuffix("```").strip()
-        resultat = json.loads(texte)
-
-        cle = resultat.get("categorie")
-        if cle not in CLES_VALIDES:
-            cle = "autre"
-        try:
-            confiance = max(0, min(100, int(resultat.get("confiance", 0))))
-        except (TypeError, ValueError):
-            confiance = 0
-        return {
-            "ok": True,
-            "cle": cle,
-            "confiance": confiance,
-            "explication": str(resultat.get("explication", ""))[:200],
-            "pertinente": cle != "hors_sujet",
-        }
-    except Exception:
-        logging.exception("Classification IA impossible")
+    api_key = os.environ.get("GROQ_API_KEY")
+    if not api_key:
+        logging.error("Incident image classification requires GROQ_API_KEY.")
         return {"ok": False}
+
+    try:
+        image = _preparer_image(fichier)
+        response = Groq(
+            api_key=api_key,
+            timeout=15.0,
+            max_retries=0,
+        ).chat.completions.create(
+            model=VISION_MODEL,
+            messages=[
+                {
+                    "role": "user",
+                    "content": [
+                        {"type": "text", "text": PROMPT},
+                        {
+                            "type": "image_url",
+                            "image_url": {
+                                "url": "data:image/jpeg;base64,"
+                                + base64.b64encode(image).decode("ascii")
+                            },
+                        },
+                    ],
+                }
+            ],
+            response_format={"type": "json_object"},
+            temperature=0,
+            max_completion_tokens=200,
+        )
+        if not response.choices or not response.choices[0].message.content:
+            logging.error("Groq image classification returned an empty response.")
+            return {"ok": False}
+        resultat = json.loads(response.choices[0].message.content)
+    except GroqError:
+        logging.exception("Groq image classification failed.")
+        return {"ok": False}
+    except (OSError, UnidentifiedImageError, ValueError, json.JSONDecodeError):
+        logging.exception("Groq image classification returned invalid image or JSON.")
+        return {"ok": False}
+
+    if not isinstance(resultat, dict):
+        logging.error("Groq image classification did not return a JSON object.")
+        return {"ok": False}
+    cle = resultat.get("categorie")
+    if cle not in CLES_VALIDES:
+        cle = "autre"
+    try:
+        raw_confidence = resultat.get("confiance", 0)
+        if isinstance(raw_confidence, bool):
+            raise ValueError("Confidence cannot be boolean.")
+        confiance = max(0, min(100, int(raw_confidence)))
+    except (TypeError, ValueError):
+        confiance = 0
+    return {
+        "ok": True,
+        "cle": cle,
+        "confiance": confiance,
+        "explication": str(resultat.get("explication", ""))[:200],
+        "pertinente": cle != "hors_sujet",
+    }
 
 
 def analyser_incident(incident, photo):

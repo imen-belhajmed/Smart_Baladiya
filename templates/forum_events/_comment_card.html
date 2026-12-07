@@ -1,0 +1,259 @@
+{% load forum_formatting %}
+<article class="card forum-comment{% if depth %} forum-comment-reply{% endif %}" id="comment-{{ comment.pk }}">
+  {% if can_moderate or user.is_authenticated and user != comment.author %}
+    <div class="forum-post-menu-row">
+      {% if can_moderate %}
+        <details class="forum-post-menu">
+          <summary aria-label="Comment options"><span aria-hidden="true">⋮</span> Options</summary>
+          <div class="forum-post-menu-panel">
+            {% if comment.author %}
+              <a href="{% url 'forum:profile' comment.author.username %}">View member profile</a>
+              <a href="{% url 'forum:profile' comment.author.username %}#member-threads">View member discussions</a>
+            {% endif %}
+            <button type="button" data-open-forum-dialog="comment-edit-confirm-{{ comment.pk }}">Edit comment</button>
+            <button type="button" data-open-forum-dialog="comment-delete-confirm-{{ comment.pk }}">Delete comment</button>
+            {% if not depth %}
+              <button type="button" data-open-forum-dialog="comment-lock-confirm-{{ comment.pk }}">{% if comment.is_locked %}Unlock comment{% else %}Lock comment{% endif %}</button>
+            {% endif %}
+            <button type="button" data-open-moderation="comment-moderation-{{ comment.pk }}" aria-haspopup="dialog">Moderate comment</button>
+          </div>
+        </details>
+      {% endif %}
+      {% if user.is_authenticated and user != comment.author %}
+        <button type="button" class="forum-report-icon-button" data-open-forum-dialog="comment-report-dialog-{{ comment.pk }}" aria-label="Report comment" title="Report comment">
+          <span aria-hidden="true">⚑</span>
+        </button>
+      {% endif %}
+      {% if can_moderate and comment.author and comment.author != user %}
+        {% if comment.can_sanction_author %}
+          <button type="button" class="forum-member-action-icon-button" data-open-forum-dialog="comment-member-action-{{ comment.pk }}" aria-haspopup="dialog" aria-label="Member action" title="Member action">
+            <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 3 19 6v5c0 4.5-3 8-7 10-4-2-7-5.5-7-10V6l7-3Z"></path><path d="M12 8v4m0 3h.01"></path></svg>
+          </button>
+        {% else %}
+          <button type="button" class="forum-member-action-icon-button" disabled aria-label="Member action unavailable" title="Only superusers can sanction staff accounts">
+            <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 3 19 6v5c0 4.5-3 8-7 10-4-2-7-5.5-7-10V6l7-3Z"></path><path d="M12 8v4m0 3h.01"></path></svg>
+          </button>
+        {% endif %}
+      {% endif %}
+    </div>
+  {% endif %}
+  <div class="meta">
+    {% if comment.author %}
+      <a class="forum-comment-author" href="{% url 'forum:profile' comment.author.username %}" aria-label="View {{ comment.author }}'s profile">
+        {% include "forum_events/_member_avatar.html" with avatar_user=comment.author avatar_class="forum-comment-avatar" %}
+        <span>{% if comment.author.is_superuser %}Admin{% else %}{{ comment.author }}{% endif %}</span>
+      </a>
+      ·
+    {% endif %}
+    {{ comment.created_at|date:"M j, Y, P" }}
+    {% if can_moderate and comment.moderation_status == "flagged" %}
+      · <span class="moderation-flag">Flagged for review</span>
+    {% elif can_moderate and comment.moderation_status == "hidden" %}
+      · <span class="moderation-flag">Hidden</span>
+    {% endif %}
+    {% if comment.is_locked %}
+      · <span class="moderation-flag">Replies locked</span>
+    {% endif %}
+  </div>
+  <div class="thread-content">{{ comment.content|forum_markdown }}</div>
+  {% if can_moderate and comment.moderation_reason %}
+    <p class="moderation-reason"><strong>Review reason:</strong> {{ comment.moderation_reason }}</p>
+  {% endif %}
+
+  <div class="actions">
+    {% if user.is_authenticated and not is_forum_banned %}
+      <form class="forum-like-form" method="post" action="{% url 'forum:content-like-toggle' 'comment' comment.pk %}">
+        {% csrf_token %}
+        <button class="forum-like-button{% if comment.liked_by_user %} is-liked{% endif %}" type="submit" name="action" value="{% if comment.liked_by_user %}unlike{% else %}like{% endif %}" aria-pressed="{{ comment.liked_by_user|yesno:'true,false' }}">
+          <span aria-hidden="true">♥</span>
+          {% if comment.liked_by_user %}Unlike{% else %}Like{% endif %}
+          <span class="forum-like-count">{{ comment.like_count }}</span>
+        </button>
+      </form>
+    {% endif %}
+    {% if not can_moderate and user.is_authenticated and user == comment.author and not is_forum_banned and comment.moderation_status != "hidden" %}
+      <a class="button secondary" href="{% url 'forum:comment-update' comment.pk %}">Edit</a>
+    {% endif %}
+    {% if user.is_authenticated and not is_forum_banned and not thread.is_locked and not depth and not comment.is_locked %}
+      <button type="button" class="button secondary" data-open-forum-dialog="comment-reply-dialog-{{ comment.pk }}" aria-haspopup="dialog">Reply</button>
+    {% endif %}
+  </div>
+
+  {% if user.is_authenticated and not is_forum_banned and not thread.is_locked and not depth and not comment.is_locked %}
+    {% with comment_id=comment.pk|stringformat:"s" %}
+      {% url "forum:comment-reply" thread.pk comment.pk as reply_action_url %}
+      {% include "forum_events/_comment_form_dialog.html" with dialog_id="comment-reply-dialog-"|add:comment_id field_id="comment-reply-content-"|add:comment_id dialog_title="Reply to comment" form_action=reply_action_url submit_label="Post reply" %}
+    {% endwith %}
+  {% endif %}
+
+  {% if can_moderate %}
+    <dialog class="forum-moderation-dialog" id="comment-moderation-{{ comment.pk }}" aria-labelledby="comment-moderation-title-{{ comment.pk }}"{% if request.GET.open_moderation_comment == comment.pk|stringformat:"s" %} data-open-on-load{% endif %}>
+      <div class="forum-moderation-dialog-header">
+        <div>
+          <span class="eyebrow eyebrow-dark">Moderation</span>
+          <h2 id="comment-moderation-title-{{ comment.pk }}">Moderate this comment</h2>
+        </div>
+        <button type="button" class="forum-dialog-close" data-close-moderation aria-label="Close">×</button>
+      </div>
+      <div class="forum-moderation-dialog-body">
+        <blockquote class="forum-moderation-preview">{{ comment.content|truncatechars:500 }}</blockquote>
+        {% include "forum_events/_ai_moderation_suggestion.html" with suggestion=comment.ai_moderation_suggestion %}
+        <form class="moderation-action-form" method="post" action="{% url 'forum:moderate-content' 'comment' comment.pk %}" data-requires-lock-confirm data-lock-target="comment-replies"{% if comment.can_sanction_author %} data-member-action-followup="comment-member-action-followup-{{ comment.pk }}" data-member-action-dialog="comment-member-action-{{ comment.pk }}" data-member-action-comment-id="{{ comment.pk }}"{% endif %}>
+          {% csrf_token %}
+          <label for="comment-moderation-action-{{ comment.pk }}">Content action</label>
+          <select id="comment-moderation-action-{{ comment.pk }}" name="action" required>
+            <option value="hide">Hide from members</option>
+            <option value="delete">Delete permanently</option>
+            {% if not depth %}
+              <option value="lock">Lock comment replies</option>
+              <option value="unlock">Unlock comment replies</option>
+            {% endif %}
+          </select>
+          <div data-moderation-reason-fields>
+            <label for="comment-moderation-reason-{{ comment.pk }}">Reason</label>
+            <select id="comment-moderation-reason-{{ comment.pk }}" name="reason">
+              <option value="">Select a reason</option>
+              {% for value, label in report_reasons %}<option value="{{ value }}">{{ label }}</option>{% endfor %}
+            </select>
+          </div>
+          <label for="comment-moderation-details-{{ comment.pk }}">Additional information</label>
+          <textarea id="comment-moderation-details-{{ comment.pk }}" name="details" rows="3" maxlength="1000" placeholder="Add any useful context"></textarea>
+          <button type="submit" class="button danger">Apply content action</button>
+        </form>
+
+      </div>
+    </dialog>
+
+    {% if comment.can_sanction_author %}
+        <dialog class="forum-moderation-dialog" id="comment-member-action-followup-{{ comment.pk }}" aria-labelledby="comment-member-action-followup-title-{{ comment.pk }}">
+          <div class="forum-moderation-dialog-header">
+            <h2 id="comment-member-action-followup-title-{{ comment.pk }}">Member action for {{ comment.author }}</h2>
+            <button type="button" class="forum-dialog-close" data-close-forum-dialog aria-label="Close">×</button>
+          </div>
+          <div class="forum-moderation-dialog-body">
+            <p>Would you also like to issue a warning or ban after applying this comment action?</p>
+            {% include "forum_events/_member_sanction_history.html" with sanctions=comment.author.forum_sanctions_for_moderation %}
+            <div class="forum-dialog-actions">
+              <button type="button" class="button secondary" data-apply-content-only>Apply content action only</button>
+              <button type="button" class="button danger" data-apply-and-member-action>Apply and continue to member action</button>
+            </div>
+          </div>
+        </dialog>
+    {% endif %}
+
+    <dialog class="forum-moderation-dialog forum-confirm-dialog" id="comment-edit-confirm-{{ comment.pk }}" aria-labelledby="comment-edit-confirm-title-{{ comment.pk }}">
+      <div class="forum-moderation-dialog-header">
+        <h2 id="comment-edit-confirm-title-{{ comment.pk }}">Edit comment</h2>
+        <button type="button" class="forum-dialog-close" data-close-forum-dialog aria-label="Close">×</button>
+      </div>
+      <div class="forum-moderation-dialog-body">
+        <p>Continue to the comment editor?</p>
+        <div class="forum-dialog-actions">
+          <button type="button" class="button secondary" data-close-forum-dialog>Cancel</button>
+          <a class="button" href="{% url 'forum:comment-update' comment.pk %}">Continue</a>
+        </div>
+      </div>
+    </dialog>
+
+    <dialog class="forum-moderation-dialog forum-confirm-dialog" id="comment-delete-confirm-{{ comment.pk }}" aria-labelledby="comment-delete-confirm-title-{{ comment.pk }}">
+      <div class="forum-moderation-dialog-header">
+        <h2 id="comment-delete-confirm-title-{{ comment.pk }}">Delete comment?</h2>
+        <button type="button" class="forum-dialog-close" data-close-forum-dialog aria-label="Close">×</button>
+      </div>
+      <div class="forum-moderation-dialog-body">
+        <p>This permanently deletes this comment and any replies. This cannot be undone.</p>
+        <form method="post" action="{% url 'forum:comment-delete' comment.pk %}" class="forum-dialog-actions">
+          {% csrf_token %}
+          <button type="button" class="button secondary" data-close-forum-dialog>Cancel</button>
+          <button type="submit" class="button danger">Delete comment</button>
+        </form>
+      </div>
+    </dialog>
+
+    {% if not depth %}
+    <dialog class="forum-moderation-dialog forum-confirm-dialog" id="comment-lock-confirm-{{ comment.pk }}" aria-labelledby="comment-lock-confirm-title-{{ comment.pk }}">
+      <div class="forum-moderation-dialog-header">
+        <h2 id="comment-lock-confirm-title-{{ comment.pk }}">{% if comment.is_locked %}Unlock comment replies?{% else %}Lock comment replies?{% endif %}</h2>
+        <button type="button" class="forum-dialog-close" data-close-forum-dialog aria-label="Close">×</button>
+      </div>
+      <div class="forum-moderation-dialog-body">
+        <p>{% if comment.is_locked %}Members will be able to reply to this comment again.{% else %}Members will no longer be able to reply to this comment. Existing replies will remain visible.{% endif %}</p>
+        <form method="post" action="{% url 'forum:moderate-content' 'comment' comment.pk %}" class="forum-dialog-actions">
+          {% csrf_token %}
+          <input type="hidden" name="action" value="{% if comment.is_locked %}unlock{% else %}lock{% endif %}">
+          <button type="button" class="button secondary" data-close-forum-dialog>Cancel</button>
+          <button type="submit" class="button {% if comment.is_locked %}secondary{% else %}danger{% endif %}">{% if comment.is_locked %}Unlock replies{% else %}Lock replies{% endif %}</button>
+        </form>
+      </div>
+    </dialog>
+    {% endif %}
+
+    {% if comment.can_sanction_author %}
+        <dialog class="forum-moderation-dialog" id="comment-member-action-{{ comment.pk }}" aria-labelledby="comment-member-action-title-{{ comment.pk }}"{% if request.GET.open_member_action == "1" and request.GET.open_member_action_comment == comment.pk|stringformat:"s" %} data-open-on-load{% endif %}>
+          <div class="forum-moderation-dialog-header">
+            <h2 id="comment-member-action-title-{{ comment.pk }}">Member action · {{ comment.author }}</h2>
+            <button type="button" class="forum-dialog-close" data-close-forum-dialog aria-label="Close">×</button>
+          </div>
+          <div class="forum-moderation-dialog-body">
+            <form class="sanction-form" method="post" action="{% url 'forum:moderation-sanction-create' comment.author_id %}">
+              {% csrf_token %}
+              <input type="hidden" name="next" value="{% url 'forum:thread-detail' thread.pk %}#comment-{{ comment.pk }}">
+              <label for="comment-sanction-kind-{{ comment.pk }}">Member action</label>
+              <select id="comment-sanction-kind-{{ comment.pk }}" name="kind" data-sanction-kind>
+                <option value="warning">Issue warning</option>
+                <option value="ban">Issue ban</option>
+              </select>
+              <div data-sanction-scope-wrapper hidden>
+                <label for="comment-sanction-scope-{{ comment.pk }}">Ban type</label>
+                <select id="comment-sanction-scope-{{ comment.pk }}" name="scope" data-sanction-scope>
+                  <option value="threads">Cannot start discussions; comments allowed</option>
+                  <option value="forum">Cannot post discussions or comments</option>
+                  <option value="account">Lock account and block sign-in</option>
+                </select>
+              </div>
+              <div data-sanction-duration hidden>
+                <label for="comment-ban-duration-{{ comment.pk }}">Duration in days</label>
+                <input id="comment-ban-duration-{{ comment.pk }}" name="duration_days" type="number" min="1" max="365" placeholder="Leave blank for permanent">
+              </div>
+              <label for="comment-member-reason-{{ comment.pk }}">Reason</label>
+              <textarea id="comment-member-reason-{{ comment.pk }}" name="reason" rows="3" maxlength="1000" required placeholder="Explain why this warning or ban is being issued"></textarea>
+              <button type="submit" class="button danger">Record member action</button>
+            </form>
+          </div>
+        </dialog>
+    {% endif %}
+
+    {% for note in comment.moderation_notes.all %}
+      <p class="moderation-note"><strong>Private · {{ note.moderator|default:"Moderator" }}:</strong> {{ note.content }}</p>
+    {% endfor %}
+  {% endif %}
+
+  {% if user.is_authenticated and user != comment.author %}
+    <dialog class="forum-moderation-dialog forum-confirm-dialog" id="comment-report-dialog-{{ comment.pk }}" aria-labelledby="comment-report-title-{{ comment.pk }}">
+      <div class="forum-moderation-dialog-header">
+        <h2 id="comment-report-title-{{ comment.pk }}">Report this comment</h2>
+        <button type="button" class="forum-dialog-close" data-close-forum-dialog aria-label="Close">×</button>
+      </div>
+      <div class="forum-moderation-dialog-body">
+        <form class="report-form" method="post" action="{% url 'forum:content-report' 'comment' comment.pk %}">
+          {% csrf_token %}
+          <label for="report-comment-{{ comment.pk }}">Reason</label>
+          <select id="report-comment-{{ comment.pk }}" name="reason" required>
+            {% for value, label in report_reasons %}<option value="{{ value }}">{{ label }}</option>{% endfor %}
+          </select>
+          <textarea name="details" maxlength="500" rows="3" placeholder="Optional details"></textarea>
+          <div class="forum-dialog-actions">
+            <button type="button" class="button secondary" data-close-forum-dialog>Cancel</button>
+            <button type="submit" class="button">Send report</button>
+          </div>
+        </form>
+      </div>
+    </dialog>
+  {% endif %}
+
+  {% if not depth %}
+    {% for reply in comment.replies.all %}
+      {% include "forum_events/_comment_card.html" with comment=reply depth=1 %}
+    {% endfor %}
+  {% endif %}
+</article>
