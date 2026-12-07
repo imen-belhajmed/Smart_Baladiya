@@ -1,0 +1,140 @@
+{% extends "base.html" %}
+{% block title %}Modifier le permis{% endblock %}
+
+{% block content %}
+{% include "marches/_nav_marches.html" %}
+
+<div style="margin-bottom:1.25rem;">
+    <h1 style="margin:0 0 0.25rem 0;">Modifier le permis — {{ permis.commercant }}</h1>
+    <p style="margin:0; color:#64748b;">
+        Ajustement de l'emplacement, de la période de validité ou du statut du permis.
+    </p>
+</div>
+
+<div style="background:#ffffff; border:1px solid #e2e8f0; border-radius:10px; padding:1.5rem; max-width:720px;">
+    <form method="post">
+        {% csrf_token %}
+
+        {% if form.non_field_errors %}
+            <div style="background:#fee2e2; color:#991b1b; padding:0.75rem 1rem; border-radius:8px; margin-bottom:1rem;">
+                {{ form.non_field_errors }}
+            </div>
+        {% endif %}
+
+        {% for field in form %}
+            <div style="margin-bottom:1rem;">
+                <label for="{{ field.id_for_label }}" style="display:block; font-weight:600; margin-bottom:0.35rem;">
+                    {{ field.label }}
+                </label>
+                {{ field }}
+                {% if field.errors %}
+                    <div style="color:#991b1b; font-size:0.875rem; margin-top:0.25rem;">
+                        {{ field.errors|striptags }}
+                    </div>
+                {% endif %}
+            </div>
+        {% endfor %}
+
+        <div style="display:flex; flex-wrap:wrap; gap:1rem; align-items:center; font-size:0.82rem; color:#475569; background:#f8fafc; border:1px solid #e2e8f0; border-radius:8px; padding:0.65rem 0.9rem; margin-bottom:1rem;">
+            <span style="display:inline-flex; align-items:center; gap:0.4rem;">
+                <span style="width:14px; height:14px; border-radius:4px; background:#dbeafe; border:1px solid #3b82f6; display:inline-block;"></span>
+                Période sélectionnée sur le calendrier
+            </span>
+            <span style="display:inline-flex; align-items:center; gap:0.4rem;">
+                <span style="width:14px; height:14px; border-radius:4px; background:#fee2e2; border:1px solid #ef4444; display:inline-block;"></span>
+                Dates déjà réservées (indisponibles)
+            </span>
+        </div>
+
+        <div style="display:flex; gap:0.6rem; margin-top:1.25rem;">
+            <button type="submit" class="btn">Enregistrer les modifications</button>
+            <a href="{% url 'marches:detail_permis' permis.pk %}" class="btn btn-petit" style="text-decoration:none;">
+                Annuler
+            </a>
+        </div>
+    </form>
+</div>
+
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/flatpickr/dist/flatpickr.min.css">
+<style>
+    .flatpickr-day.flatpickr-disabled,
+    .flatpickr-day.flatpickr-disabled:hover {
+        background-color: #fee2e2 !important;
+        color: #991b1b !important;
+        text-decoration: line-through;
+        border-color: #fecaca !important;
+    }
+</style>
+
+<script src="https://cdn.jsdelivr.net/npm/flatpickr"></script>
+<script src="https://cdn.jsdelivr.net/npm/flatpickr/dist/l10n/fr.js"></script>
+<script>
+document.addEventListener("DOMContentLoaded", function () {
+    const periodesBloquees = {{ periodes_bloquees_json|default:"[]"|safe }};
+    const debutInput = document.getElementById("id_date_debut");
+    const finInput = document.getElementById("id_date_fin");
+
+    if (!debutInput || !finInput) return;
+
+    const plageActuelle = {
+        from: debutInput.value,
+        to: finInput.value
+    };
+
+    function formaterIsoLocal(dateObj) {
+        const y = dateObj.getFullYear();
+        const m = String(dateObj.getMonth() + 1).padStart(2, "0");
+        const d = String(dateObj.getDate()).padStart(2, "0");
+        return `${y}-${m}-${d}`;
+    }
+
+    function styliserJours(dObj, dStr, fp, dayElem) {
+        const iso = formaterIsoLocal(dayElem.dateObj);
+        if (plageActuelle.from && plageActuelle.to && iso >= plageActuelle.from && iso <= plageActuelle.to) {
+            dayElem.style.backgroundColor = "#dbeafe";
+            dayElem.style.borderColor = "#3b82f6";
+            dayElem.style.color = "#1e3a8a";
+            dayElem.style.fontWeight = "600";
+        }
+    }
+
+    const fpFin = flatpickr(finInput, {
+        locale: "fr",
+        dateFormat: "Y-m-d",
+        altInput: true,
+        altFormat: "d/m/Y",
+        altInputClass: "form-control",
+        defaultDate: finInput.value || null,
+        minDate: debutInput.value || null,
+        disable: periodesBloquees,
+        onDayCreate: styliserJours,
+        onChange: function (_, dateStr) {
+            plageActuelle.to = dateStr;
+            fpDebut.redraw();
+            fpFin.redraw();
+        }
+    });
+
+    const fpDebut = flatpickr(debutInput, {
+        locale: "fr",
+        dateFormat: "Y-m-d",
+        altInput: true,
+        altFormat: "d/m/Y",
+        altInputClass: "form-control",
+        defaultDate: debutInput.value || null,
+        disable: periodesBloquees,
+        onDayCreate: styliserJours,
+        onChange: function (_, dateStr) {
+            plageActuelle.from = dateStr;
+            if (plageActuelle.to && plageActuelle.to < dateStr) {
+                plageActuelle.to = dateStr;
+                fpFin.setDate(dateStr, false);
+            }
+            fpFin.set("minDate", dateStr);
+            fpDebut.redraw();
+            fpFin.redraw();
+        }
+    });
+});
+</script>
+{% endblock %}

@@ -4,70 +4,181 @@
 {% block content %}
 {% include "marches/_nav_marches.html" %}
 
-<h1>Soumettre une demande de permis</h1>
-<p>Remplissez vos informations de commerçant et les détails de l'emplacement souhaité.</p>
+<div style="margin-bottom:1.25rem;">
+    <h1 style="margin:0 0 0.25rem 0;">Soumettre une demande de permis</h1>
+    <p style="margin:0; color:#64748b;">
+        Remplissez vos informations de commerçant et les détails de l'emplacement souhaité.
+    </p>
+</div>
 
-<form method="post">
-    {% csrf_token %}
+<div style="background:#ffffff; border:1px solid #e2e8f0; border-radius:10px; padding:1.5rem; max-width:720px;">
+    <form method="post">
+        {% csrf_token %}
 
-    {% if form.non_field_errors %}
-        <div class="errorlist">{{ form.non_field_errors }}</div>
-    {% endif %}
+        {% if form.non_field_errors %}
+            <div style="background:#fee2e2; color:#991b1b; padding:0.75rem 1rem; border-radius:8px; margin-bottom:1rem;">
+                {{ form.non_field_errors }}
+            </div>
+        {% endif %}
 
-    <fieldset style="margin-bottom:1.5rem; padding:1rem; border:1px solid #cbd5e1; border-radius:6px;">
-        <legend><strong>Informations du commerçant</strong></legend>
-        <p>
-            {{ form.nom.label_tag }}
-            {{ form.nom }}
-            {{ form.nom.errors }}
-        </p>
-        <p>
-            {{ form.prenom.label_tag }}
-            {{ form.prenom }}
-            {{ form.prenom.errors }}
-        </p>
-        <p>
-            {{ form.cin.label_tag }}
-            {{ form.cin }}
-            {{ form.cin.errors }}
-        </p>
-        <p>
-            {{ form.telephone.label_tag }}
-            {{ form.telephone }}
-            {{ form.telephone.errors }}
-        </p>
-    </fieldset>
+        <fieldset style="margin-bottom:1.5rem; padding:1rem; border:1px solid #cbd5e1; border-radius:8px;">
+            <legend style="padding:0 0.5rem;"><strong>Informations du commerçant</strong></legend>
+            <div style="margin-bottom:0.85rem;">
+                <label for="{{ form.nom.id_for_label }}" style="display:block; font-weight:600; margin-bottom:0.35rem;">
+                    {{ form.nom.label }}
+                </label>
+                {{ form.nom }}
+                {% if form.nom.errors %}
+                    <div style="color:#991b1b; font-size:0.875rem; margin-top:0.25rem;">{{ form.nom.errors|striptags }}</div>
+                {% endif %}
+            </div>
+            <div style="margin-bottom:0.85rem;">
+                <label for="{{ form.prenom.id_for_label }}" style="display:block; font-weight:600; margin-bottom:0.35rem;">
+                    {{ form.prenom.label }}
+                </label>
+                {{ form.prenom }}
+                {% if form.prenom.errors %}
+                    <div style="color:#991b1b; font-size:0.875rem; margin-top:0.25rem;">{{ form.prenom.errors|striptags }}</div>
+                {% endif %}
+            </div>
+            <div style="margin-bottom:0.85rem;">
+                <label for="{{ form.cin.id_for_label }}" style="display:block; font-weight:600; margin-bottom:0.35rem;">
+                    {{ form.cin.label }}
+                </label>
+                {{ form.cin }}
+                {% if form.cin.errors %}
+                    <div style="color:#991b1b; font-size:0.875rem; margin-top:0.25rem;">{{ form.cin.errors|striptags }}</div>
+                {% endif %}
+            </div>
+            <div>
+                <label for="{{ form.telephone.id_for_label }}" style="display:block; font-weight:600; margin-bottom:0.35rem;">
+                    {{ form.telephone.label }}
+                </label>
+                {{ form.telephone }}
+                {% if form.telephone.errors %}
+                    <div style="color:#991b1b; font-size:0.875rem; margin-top:0.25rem;">{{ form.telephone.errors|striptags }}</div>
+                {% endif %}
+            </div>
+        </fieldset>
 
-    <fieldset style="margin-bottom:1.5rem; padding:1rem; border:1px solid #cbd5e1; border-radius:6px;">
-        <legend><strong>Détails de la demande</strong></legend>
-        <p>
-            {{ form.zone_souhaitee.label_tag }}
-            {{ form.zone_souhaitee }}
-            {{ form.zone_souhaitee.errors }}
-        </p>
-        <p>
-            {{ form.activite.label_tag }}
-            {{ form.activite }}
-            {{ form.activite.errors }}
-        </p>
-        <p>
-            {{ form.date_debut_souhaitee.label_tag }}
-            {{ form.date_debut_souhaitee }}
-            {{ form.date_debut_souhaitee.errors }}
-        </p>
-        <p>
-            {{ form.duree_jours.label_tag }}
-            {{ form.duree_jours }}
-            {{ form.duree_jours.errors }}
-        </p>
-        <p>
-            {{ form.commentaire.label_tag }}
-            {{ form.commentaire }}
-            {{ form.commentaire.errors }}
-        </p>
-    </fieldset>
+        <fieldset style="margin-bottom:1.5rem; padding:1rem; border:1px solid #cbd5e1; border-radius:8px;">
+            <legend style="padding:0 0.5rem;"><strong>Détails de la demande</strong></legend>
+            <div style="margin-bottom:0.85rem;">
+                <label for="{{ form.zone_souhaitee.id_for_label }}" style="display:block; font-weight:600; margin-bottom:0.35rem;">
+                    {{ form.zone_souhaitee.label }}
+                </label>
+                {{ form.zone_souhaitee }}
+                {% if form.zone_souhaitee.errors %}
+                    <div style="color:#991b1b; font-size:0.875rem; margin-top:0.25rem;">{{ form.zone_souhaitee.errors|striptags }}</div>
+                {% endif %}
+            </div>
+            <div style="margin-bottom:0.85rem;">
+                <label for="{{ form.activite.id_for_label }}" style="display:block; font-weight:600; margin-bottom:0.35rem;">
+                    {{ form.activite.label }}
+                </label>
+                {{ form.activite }}
+                {% if form.activite.errors %}
+                    <div style="color:#991b1b; font-size:0.875rem; margin-top:0.25rem;">{{ form.activite.errors|striptags }}</div>
+                {% endif %}
+            </div>
+            <div style="margin-bottom:0.85rem;">
+                <label for="{{ form.date_debut_souhaitee.id_for_label }}" style="display:block; font-weight:600; margin-bottom:0.35rem;">
+                    {{ form.date_debut_souhaitee.label }}
+                </label>
+                {{ form.date_debut_souhaitee }}
+                {% if form.date_debut_souhaitee.errors %}
+                    <div style="color:#991b1b; font-size:0.875rem; margin-top:0.25rem;">{{ form.date_debut_souhaitee.errors|striptags }}</div>
+                {% endif %}
+            </div>
+            <div style="margin-bottom:0.85rem;">
+                <label for="{{ form.duree_jours.id_for_label }}" style="display:block; font-weight:600; margin-bottom:0.35rem;">
+                    {{ form.duree_jours.label }}
+                </label>
+                {{ form.duree_jours }}
+                {% if form.duree_jours.errors %}
+                    <div style="color:#991b1b; font-size:0.875rem; margin-top:0.25rem;">{{ form.duree_jours.errors|striptags }}</div>
+                {% endif %}
+            </div>
+            <div>
+                <label for="{{ form.commentaire.id_for_label }}" style="display:block; font-weight:600; margin-bottom:0.35rem;">
+                    {{ form.commentaire.label }}
+                </label>
+                {{ form.commentaire }}
+                {% if form.commentaire.errors %}
+                    <div style="color:#991b1b; font-size:0.875rem; margin-top:0.25rem;">{{ form.commentaire.errors|striptags }}</div>
+                {% endif %}
+            </div>
+        </fieldset>
 
-    <button type="submit" class="btn">Envoyer ma demande</button>
-    <a href="{% url 'marches:mes_demandes' %}" class="btn btn-petit">Annuler</a>
-</form>
+        <div style="display:flex; flex-wrap:wrap; gap:1rem; align-items:center; font-size:0.82rem; color:#475569; background:#f8fafc; border:1px solid #e2e8f0; border-radius:8px; padding:0.65rem 0.9rem; margin-bottom:1.25rem;">
+            <span style="display:inline-flex; align-items:center; gap:0.4rem;">
+                <span style="width:14px; height:14px; border-radius:4px; background:#dbeafe; border:1px solid #3b82f6; display:inline-block;"></span>
+                Date de début souhaitée
+            </span>
+            <span style="display:inline-flex; align-items:center; gap:0.4rem;">
+                <span style="width:14px; height:14px; border-radius:4px; background:#fee2e2; border:1px solid #ef4444; display:inline-block;"></span>
+                Dates passées (indisponibles)
+            </span>
+        </div>
+
+        <div style="display:flex; gap:0.6rem;">
+            <button type="submit" class="btn">Envoyer ma demande</button>
+            <a href="{% url 'marches:mes_demandes' %}" class="btn btn-petit" style="text-decoration:none;">
+                Annuler
+            </a>
+        </div>
+    </form>
+</div>
+
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/flatpickr/dist/flatpickr.min.css">
+<style>
+    .flatpickr-day.flatpickr-disabled,
+    .flatpickr-day.flatpickr-disabled:hover {
+        background-color: #fee2e2 !important;
+        color: #991b1b !important;
+        text-decoration: line-through;
+        border-color: #fecaca !important;
+    }
+</style>
+
+<script src="https://cdn.jsdelivr.net/npm/flatpickr"></script>
+<script src="https://cdn.jsdelivr.net/npm/flatpickr/dist/l10n/fr.js"></script>
+<script>
+document.addEventListener("DOMContentLoaded", function () {
+    const inputDebut = document.getElementById("id_date_debut_souhaitee");
+    if (!inputDebut) return;
+
+    let dateChoisie = inputDebut.value;
+
+    function formaterIsoLocal(dateObj) {
+        const y = dateObj.getFullYear();
+        const m = String(dateObj.getMonth() + 1).padStart(2, "0");
+        const d = String(dateObj.getDate()).padStart(2, "0");
+        return `${y}-${m}-${d}`;
+    }
+
+    flatpickr(inputDebut, {
+        locale: "fr",
+        dateFormat: "Y-m-d",
+        altInput: true,
+        altFormat: "d/m/Y",
+        altInputClass: "form-control",
+        minDate: "today",
+        defaultDate: inputDebut.value || null,
+        onDayCreate: function (dObj, dStr, fp, dayElem) {
+            const iso = formaterIsoLocal(dayElem.dateObj);
+            if (dateChoisie && iso === dateChoisie) {
+                dayElem.style.backgroundColor = "#dbeafe";
+                dayElem.style.borderColor = "#3b82f6";
+                dayElem.style.color = "#1e3a8a";
+                dayElem.style.fontWeight = "600";
+            }
+        },
+        onChange: function (_, dateStr, fp) {
+            dateChoisie = dateStr;
+            fp.redraw();
+        }
+    });
+});
+</script>
 {% endblock %}
