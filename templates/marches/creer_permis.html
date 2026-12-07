@@ -95,10 +95,7 @@
                                     {{ rec.emplacement.get_categorie_zone_display }} — {{ rec.emplacement.activite }}
                                 </span>
                             </div>
-                            <span style="padding:0.25rem 0.6rem; border-radius:999px; font-weight:700; font-size:0.82rem;
-                                {% if rec.niveau == 'excellent' %}background:#dcfce7; color:#166534;
-                                {% elif rec.niveau == 'bon' %}background:#dbeafe; color:#1e40af;
-                                {% else %}background:#fef3c7; color:#92400e;{% endif %}">
+                            <span class="badge-score badge-{{ rec.niveau }}">
                                 {{ rec.score }}/100 · {{ rec.libelle_niveau }}
                             </span>
                         </div>
@@ -136,6 +133,9 @@
     </div>
 </div>
 
+<!-- Données transmises au JavaScript (périodes déjà réservées, par emplacement) -->
+<div id="donnees-periodes" data-periodes="{{ periodes_par_emplacement_json|default:'{}' }}" hidden></div>
+
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/flatpickr/dist/flatpickr.min.css">
 <style>
     .flatpickr-day.flatpickr-disabled,
@@ -145,13 +145,19 @@
         text-decoration: line-through;
         border-color: #fecaca !important;
     }
+
+    .badge-score { padding:0.25rem 0.6rem; border-radius:999px; font-weight:700; font-size:0.82rem; background:#fef3c7; color:#92400e; }
+    .badge-excellent { background:#dcfce7; color:#166534; }
+    .badge-bon { background:#dbeafe; color:#1e40af; }
 </style>
 
 <script src="https://cdn.jsdelivr.net/npm/flatpickr"></script>
 <script src="https://cdn.jsdelivr.net/npm/flatpickr/dist/l10n/fr.js"></script>
 <script>
 document.addEventListener("DOMContentLoaded", function () {
-    const periodesParEmplacement = {{ periodes_par_emplacement_json|default:"{}"|safe }};
+    const periodesParEmplacement = JSON.parse(
+        document.getElementById("donnees-periodes").dataset.periodes || "{}"
+    );
     const commercantSelect = document.getElementById("id_commercant");
     const emplacementSelect = document.getElementById("id_emplacement");
     const debutInput = document.getElementById("id_date_debut");

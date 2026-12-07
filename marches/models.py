@@ -1,9 +1,13 @@
+from io import BytesIO
 import uuid
 
 from django.conf import settings
 from django.core.exceptions import ValidationError
+from django.core.files.base import ContentFile
 from django.db import models
+from django.urls import NoReverseMatch, reverse
 from django.utils import timezone
+import qrcode
 
 
 class Commercant(models.Model):
@@ -113,6 +117,15 @@ class Permis(models.Model):
         max_length=10, choices=Statut.choices, default=Statut.ACTIF
     )
     code = models.UUIDField(default=uuid.uuid4, unique=True, editable=False)
+    # Pas de "default" ici : un default calculé sur un champ unique donnerait
+    # le même UUID à tous les permis existants lors de la migration.
+    # Le jeton est généré dans save().
+    token_verification = models.UUIDField(
+        unique=True, editable=False, null=True, blank=True
+    )
+    qr_code = models.ImageField(
+        upload_to='permis/qr_codes/', blank=True, null=True
+    )
     cree_par = models.ForeignKey(
         settings.AUTH_USER_MODEL,
         null=True,
@@ -133,6 +146,46 @@ class Permis(models.Model):
             self.statut == self.Statut.ACTIF
             and self.date_debut <= aujourdhui <= self.date_fin
         )
+
+    @property
+    def statut_reel(self):
+        if self.statut == self.Statut.ANNULE:
+            return 'annule'
+        if self.statut == self.Statut.SUSPENDU:
+            return 'suspendu'
+        aujourdhui = timezone.localdate()
+        if self.statut == self.Statut.EXPIRE or aujourdhui > self.date_fin:
+            return 'expire'
+        if self.statut == self.Statut.ACTIF and self.date_debut <= aujourdhui <= self.date_fin:
+            return 'valide'
+        return 'en_attente'
+
+    def get_verification_path(self):
+        try:
+            return reverse('marches:verifier_permis', kwargs={'token': self.token_verification})
+        except NoReverseMatch:
+            return f"/marches/verifier/{self.token_verification}/"
+
+    def generer_qr_code(self, base_url=""):
+        # Le QR doit contenir une adresse complète pour qu'un téléphone puisse
+        # l'ouvrir. On utilise SITE_URL (settings.py) si elle existe.
+        base_url = base_url or getattr(settings, 'SITE_URL', 'http://127.0.0.1:8000')
+        contenu_qr = f"{base_url.rstrip('/')}{self.get_verification_path()}"
+
+        qr = qrcode.QRCode(
+            version=1,
+            error_correction=qrcode.constants.ERROR_CORRECT_M,
+            box_size=8,
+            border=3,
+        )
+        qr.add_data(contenu_qr)
+        qr.make(fit=True)
+
+        img = qr.make_image(fill_color="#0f172a", back_color="white")
+        buffer = BytesIO()
+        img.save(buffer, format="PNG")
+        nom_fichier = f"permis_{self.token_verification}.png"
+        self.qr_code.save(nom_fichier, ContentFile(buffer.getvalue()), save=False)
 
     def clean(self):
         if not (self.date_debut and self.date_fin):
@@ -155,6 +208,21 @@ class Permis(models.Model):
                 raise ValidationError(
                     "Cet emplacement a déjà un permis sur cette période."
                 )
+
+    def save(self, *args, **kwargs):
+        if not self.token_verification:
+            self.token_verification = uuid.uuid4()
+            # Si la sauvegarde est partielle (update_fields), on y ajoute le
+            # jeton pour qu'il soit bien enregistré en base avec le QR code.
+            if kwargs.get('update_fields') is not None:
+                kwargs['update_fields'] = set(kwargs['update_fields']) | {'token_verification'}
+
+        est_creation = self.pk is None
+        super().save(*args, **kwargs)
+
+        if est_creation or not self.qr_code:
+            self.generer_qr_code()
+            super().save(update_fields=['qr_code'])
 
     def __str__(self):
         return f"Permis {self.commercant} - {self.emplacement}"
