@@ -1,7 +1,10 @@
+import json
+
 from django.contrib import messages
 from django.contrib.auth.mixins import LoginRequiredMixin, UserPassesTestMixin
 from django.db import transaction
 from django.db.models import Q
+from django.http import JsonResponse
 from django.shortcuts import get_object_or_404, redirect
 from django.urls import reverse_lazy
 from django.views import View
@@ -10,6 +13,7 @@ from django.views.generic import (
     DeleteView,
     DetailView,
     ListView,
+    TemplateView,
     UpdateView,
 )
 
@@ -369,3 +373,48 @@ class MarkStopCollectedView(CollecteAccessMixin, View):
             "Le conteneur a été réinitialisé à 0%.",
         )
         return redirect("collecte:route_detail", pk=stop.route.pk)
+
+
+# ===========================================================================
+# 5. Assistant IA (Chatbot Collecte)
+# ===========================================================================
+
+class AgentChatView(CollecteAccessMixin, TemplateView):
+    """Interface web pour discuter avec l'assistant de collecte."""
+
+    template_name = "agent_collect/agent_chat.html"
+
+
+class AgentChatAPIView(CollecteAccessMixin, View):
+    """Point d'entrée JSON pour envoyer un message à l'agent et recevoir sa réponse."""
+
+    def post(self, request, *args, **kwargs):
+        try:
+            payload = json.loads(request.body.decode("utf-8"))
+        except (json.JSONDecodeError, UnicodeDecodeError):
+            return JsonResponse({"error": "Invalid JSON payload."}, status=400)
+
+        user_message = (payload.get("message") or "").strip()
+        if not user_message:
+            return JsonResponse({"error": "Message cannot be empty."}, status=400)
+
+        if not request.session.session_key:
+            request.session.create()
+
+        thread_id = f"collect-web-{request.session.session_key}"
+        user_id = str(request.user.pk) if request.user.is_authenticated else "anonymous"
+
+        try:
+            from langchain.messages import HumanMessage
+            from .agent import _text, agent
+            from .tool import Context
+
+            result = agent.invoke(
+                {"messages": [HumanMessage(content=user_message)]},
+                config={"configurable": {"thread_id": thread_id}},
+                context=Context(user_id=user_id),
+            )
+            reply = _text(result["messages"][-1].content)
+            return JsonResponse({"reply": reply})
+        except Exception as exc:
+            return JsonResponse({"error": str(exc)}, status=500)
