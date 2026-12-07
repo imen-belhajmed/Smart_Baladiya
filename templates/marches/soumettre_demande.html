@@ -7,7 +7,7 @@
 <div style="margin-bottom:1.25rem;">
     <h1 style="margin:0 0 0.25rem 0;">Soumettre une demande de permis</h1>
     <p style="margin:0; color:#64748b;">
-        Remplissez vos informations de commerçant et les détails de l'emplacement souhaité.
+        Renseignez vos informations, votre stand et les équipements / raccordements souhaités pour ouvrir votre étal.
     </p>
 </div>
 
@@ -62,7 +62,7 @@
         </fieldset>
 
         <fieldset style="margin-bottom:1.5rem; padding:1rem; border:1px solid #cbd5e1; border-radius:8px;">
-            <legend style="padding:0 0.5rem;"><strong>Détails de la demande</strong></legend>
+            <legend style="padding:0 0.5rem;"><strong>Détails de la demande & équipements</strong></legend>
             <div style="margin-bottom:0.85rem;">
                 <label for="{{ form.zone_souhaitee.id_for_label }}" style="display:block; font-weight:600; margin-bottom:0.35rem;">
                     {{ form.zone_souhaitee.label }}
@@ -81,6 +81,49 @@
                     <div style="color:#991b1b; font-size:0.875rem; margin-top:0.25rem;">{{ form.activite.errors|striptags }}</div>
                 {% endif %}
             </div>
+            <div style="margin-bottom:0.85rem;">
+                <label for="{{ form.surface_souhaitee.id_for_label }}" style="display:block; font-weight:600; margin-bottom:0.35rem;">
+                    {{ form.surface_souhaitee.label }}
+                </label>
+                {{ form.surface_souhaitee }}
+                {% if form.surface_souhaitee.errors %}
+                    <div style="color:#991b1b; font-size:0.875rem; margin-top:0.25rem;">{{ form.surface_souhaitee.errors|striptags }}</div>
+                {% endif %}
+            </div>
+
+            <!-- Équipements & raccordements -->
+            <div style="margin-bottom:0.85rem;">
+                <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:0.4rem;">
+                    <label style="font-weight:600; margin:0;">Équipements & raccordements demandés</label>
+                    <button type="button" id="btn-toggle-equip" class="btn btn-petit">
+                        + Ajouter un équipement
+                    </button>
+                </div>
+
+                <div style="background:#f8fafc; border:1px solid #e2e8f0; border-radius:8px; padding:0.75rem 1rem;">
+                    <div id="grille-checkboxes-equip" style="display:flex; flex-wrap:wrap; gap:1.25rem;">
+                        <label style="display:inline-flex; align-items:center; gap:0.5rem; font-weight:600; cursor:pointer; margin:0;">
+                            {{ form.besoin_eau }} {{ form.besoin_eau.label }}
+                        </label>
+                        <label style="display:inline-flex; align-items:center; gap:0.5rem; font-weight:600; cursor:pointer; margin:0;">
+                            {{ form.besoin_electricite }} {{ form.besoin_electricite.label }}
+                        </label>
+                    </div>
+
+                    {{ form.equipements_demandes }}
+
+                    <div id="box-ajout-equip" style="display:none; margin-top:0.75rem; padding-top:0.75rem; border-top:1px dashed #cbd5e1;">
+                        <div style="display:flex; gap:0.5rem; align-items:center;">
+                            <input type="text" id="input-nouvel-equip" class="form-control"
+                                   placeholder="Ex : Abri couvert, Évacuation eaux usées...">
+                            <button type="button" id="btn-valider-equip" class="btn btn-petit" style="white-space:nowrap;">
+                                Ajouter
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
             <div style="margin-bottom:0.85rem;">
                 <label for="{{ form.date_debut_souhaitee.id_for_label }}" style="display:block; font-weight:600; margin-bottom:0.35rem;">
                     {{ form.date_debut_souhaitee.label }}
@@ -146,37 +189,109 @@
 <script>
 document.addEventListener("DOMContentLoaded", function () {
     const inputDebut = document.getElementById("id_date_debut_souhaitee");
-    if (!inputDebut) return;
+    if (inputDebut) {
+        let dateChoisie = inputDebut.value;
 
-    let dateChoisie = inputDebut.value;
+        function formaterIsoLocal(dateObj) {
+            const y = dateObj.getFullYear();
+            const m = String(dateObj.getMonth() + 1).padStart(2, "0");
+            const d = String(dateObj.getDate()).padStart(2, "0");
+            return `${y}-${m}-${d}`;
+        }
 
-    function formaterIsoLocal(dateObj) {
-        const y = dateObj.getFullYear();
-        const m = String(dateObj.getMonth() + 1).padStart(2, "0");
-        const d = String(dateObj.getDate()).padStart(2, "0");
-        return `${y}-${m}-${d}`;
+        flatpickr(inputDebut, {
+            locale: "fr",
+            dateFormat: "Y-m-d",
+            altInput: true,
+            altFormat: "d/m/Y",
+            altInputClass: "form-control",
+            minDate: "today",
+            defaultDate: inputDebut.value || null,
+            onDayCreate: function (dObj, dStr, fp, dayElem) {
+                const iso = formaterIsoLocal(dayElem.dateObj);
+                if (dateChoisie && iso === dateChoisie) {
+                    dayElem.style.backgroundColor = "#dbeafe";
+                    dayElem.style.borderColor = "#3b82f6";
+                    dayElem.style.color = "#1e3a8a";
+                    dayElem.style.fontWeight = "600";
+                }
+            },
+            onChange: function (_, dateStr, fp) {
+                dateChoisie = dateStr;
+                fp.redraw();
+            }
+        });
     }
 
-    flatpickr(inputDebut, {
-        locale: "fr",
-        dateFormat: "Y-m-d",
-        altInput: true,
-        altFormat: "d/m/Y",
-        altInputClass: "form-control",
-        minDate: "today",
-        defaultDate: inputDebut.value || null,
-        onDayCreate: function (dObj, dStr, fp, dayElem) {
-            const iso = formaterIsoLocal(dayElem.dateObj);
-            if (dateChoisie && iso === dateChoisie) {
-                dayElem.style.backgroundColor = "#dbeafe";
-                dayElem.style.borderColor = "#3b82f6";
-                dayElem.style.color = "#1e3a8a";
-                dayElem.style.fontWeight = "600";
-            }
-        },
-        onChange: function (_, dateStr, fp) {
-            dateChoisie = dateStr;
-            fp.redraw();
+    const hiddenEquip = document.getElementById("id_equipements_demandes")
+                     || document.getElementById("id_autres_equipements");
+    const grille = document.getElementById("grille-checkboxes-equip");
+    const btnToggle = document.getElementById("btn-toggle-equip");
+    const boxAjout = document.getElementById("box-ajout-equip");
+    const inputEquip = document.getElementById("input-nouvel-equip");
+    const btnValider = document.getElementById("btn-valider-equip");
+
+    if (!grille || !btnToggle || !boxAjout || !inputEquip || !btnValider) return;
+
+    function syncHidden() {
+        if (!hiddenEquip) return;
+        const coches = [];
+        grille.querySelectorAll("input[type='checkbox'].equip-ajoutee-cb").forEach(function (cb) {
+            if (cb.checked) coches.push(cb.value);
+        });
+        hiddenEquip.value = coches.join(", ");
+    }
+
+    function creerCaseEquipement(texte, cocheParDefaut = true) {
+        const nom = texte.trim();
+        if (!nom) return;
+
+        const dejaPresent = Array.from(grille.querySelectorAll("input[type='checkbox'].equip-ajoutee-cb"))
+            .some(function (cb) { return cb.value.toLowerCase() === nom.toLowerCase(); });
+        if (dejaPresent) return;
+
+        const label = document.createElement("label");
+        label.style.cssText = "display:inline-flex; align-items:center; gap:0.5rem; font-weight:600; cursor:pointer; margin:0;";
+
+        const checkbox = document.createElement("input");
+        checkbox.type = "checkbox";
+        checkbox.className = "form-check-input equip-ajoutee-cb";
+        checkbox.value = nom;
+        checkbox.checked = cocheParDefaut;
+        checkbox.addEventListener("change", syncHidden);
+
+        label.appendChild(checkbox);
+        label.appendChild(document.createTextNode(" " + nom));
+        grille.appendChild(label);
+
+        syncHidden();
+    }
+
+    if (hiddenEquip && hiddenEquip.value) {
+        hiddenEquip.value.split(",").forEach(function (item) {
+            if (item.trim()) creerCaseEquipement(item.trim(), true);
+        });
+    }
+
+    btnToggle.addEventListener("click", function () {
+        const estCache = boxAjout.style.display === "none" || boxAjout.style.display === "";
+        boxAjout.style.display = estCache ? "block" : "none";
+        if (estCache) inputEquip.focus();
+    });
+
+    function ajouterDepuisChamp() {
+        const valeur = inputEquip.value.trim();
+        if (!valeur) return;
+        creerCaseEquipement(valeur, true);
+        inputEquip.value = "";
+        inputEquip.focus();
+    }
+
+    btnValider.addEventListener("click", ajouterDepuisChamp);
+    inputEquip.addEventListener("keydown", function (e) {
+        if (e.key === "Enter") {
+            e.preventDefault();
+            ajouterDepuisChamp();
         }
     });
 });

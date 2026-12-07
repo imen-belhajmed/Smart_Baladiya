@@ -7,7 +7,7 @@
 <div style="margin-bottom:1.25rem;">
     <h1 style="margin:0 0 0.25rem 0;">Accepter la demande et générer le permis</h1>
     <p style="margin:0; color:#64748b;">
-        Vérifiez les disponibilités de l'étal sur le calendrier avant de valider l'attribution.
+        Vérifiez les besoins du commerçant et les disponibilités de l'étal sur le calendrier avant de valider l'attribution.
     </p>
 </div>
 
@@ -15,11 +15,56 @@
     <p style="margin:0 0 0.4rem 0;"><strong>Commerçant :</strong> {{ demande.commercant }} (CIN : {{ demande.commercant.cin }})</p>
     <p style="margin:0 0 0.4rem 0;"><strong>Zone souhaitée :</strong> {{ demande.zone_souhaitee }}</p>
     <p style="margin:0 0 0.4rem 0;"><strong>Activité :</strong> {{ demande.activite }}</p>
+    {% if demande.commercant.surface_souhaitee %}
+        <p style="margin:0 0 0.4rem 0;"><strong>Surface souhaitée :</strong> {{ demande.commercant.surface_souhaitee }} m²</p>
+    {% endif %}
+    <p style="margin:0 0 0.4rem 0;">
+        <strong>Équipements & raccordements demandés :</strong>
+        {% if demande.commercant.besoin_eau %}Point d'eau disponible{% endif %}
+        {% if demande.commercant.besoin_electricite %}{% if demande.commercant.besoin_eau %} • {% endif %}Branchement électrique{% endif %}
+        {% if demande.equipements_demandes %}{% if demande.commercant.besoin_eau or demande.commercant.besoin_electricite %} • {% endif %}{{ demande.equipements_demandes }}{% endif %}
+        {% if not demande.commercant.besoin_eau and not demande.commercant.besoin_electricite and not demande.equipements_demandes %}
+            Aucun équipement spécifique demandé
+        {% endif %}
+    </p>
     <p style="margin:0 0 0.4rem 0;"><strong>Durée demandée :</strong> {{ demande.duree_jours }} jours à partir du {{ demande.date_debut_souhaitee|date:"d/m/Y" }}</p>
     {% if demande.commentaire %}
         <p style="margin:0;"><strong>Commentaire :</strong> {{ demande.commentaire }}</p>
     {% endif %}
 </div>
+
+{% if recommandations %}
+<div style="background:#f0fdf4; border:1px solid #bbf7d0; border-radius:10px; padding:1.25rem; max-width:720px; margin-bottom:1.5rem;">
+    <h2 style="margin:0 0 0.35rem 0; font-size:1.05rem; color:#14532d;">
+        Étals recommandés pour cette demande
+    </h2>
+    <p style="margin:0 0 0.85rem 0; font-size:0.86rem; color:#166534;">
+        Classés par compatibilité avec la zone, l'activité, les équipements & raccordements, la surface et la disponibilité sur la période demandée.
+    </p>
+    <div style="display:flex; flex-direction:column; gap:0.65rem;">
+        {% for rec in recommandations %}
+            <div style="background:#ffffff; border:1px solid #dcfce7; border-radius:8px; padding:0.8rem;">
+                <div style="display:flex; justify-content:space-between; align-items:center; gap:0.5rem; margin-bottom:0.3rem;">
+                    <strong>{{ rec.emplacement }} ({{ rec.emplacement.get_categorie_zone_display }})</strong>
+                    <span style="padding:0.2rem 0.55rem; border-radius:999px; font-weight:700; font-size:0.8rem;
+                        {% if rec.niveau == 'excellent' %}background:#dcfce7; color:#166534;
+                        {% elif rec.niveau == 'bon' %}background:#dbeafe; color:#1e40af;
+                        {% else %}background:#fef3c7; color:#92400e;{% endif %}">
+                        {{ rec.score }}/100 · {{ rec.libelle_niveau }}
+                    </span>
+                </div>
+                <div style="font-size:0.82rem; color:#15803d; margin-bottom:0.35rem;">
+                    {% for r in rec.raisons %}<span style="margin-right:0.5rem;">✓ {{ r }}</span>{% endfor %}
+                    {% for a in rec.alertes %}<span style="color:#b45309; margin-right:0.5rem;">⚠ {{ a }}</span>{% endfor %}
+                </div>
+                <button type="button" class="btn btn-petit btn-appliquer-etal" data-emplacement-id="{{ rec.emplacement.pk }}">
+                    Appliquer cet étal
+                </button>
+            </div>
+        {% endfor %}
+    </div>
+</div>
+{% endif %}
 
 <div style="background:#ffffff; border:1px solid #e2e8f0; border-radius:10px; padding:1.5rem; max-width:720px;">
     <form method="post">
@@ -186,6 +231,28 @@ document.addEventListener("DOMContentLoaded", function () {
             fpFin.redraw();
         });
     }
+
+    document.querySelectorAll(".btn-appliquer-etal").forEach(function (btn) {
+        btn.addEventListener("click", function () {
+            if (!emplacementSelect) return;
+            emplacementSelect.value = this.dataset.emplacementId;
+            emplacementSelect.dispatchEvent(new Event("change"));
+
+            emplacementSelect.style.borderColor = "#16a34a";
+            emplacementSelect.style.boxShadow = "0 0 0 3px rgba(22, 163, 74, 0.2)";
+            setTimeout(function () {
+                emplacementSelect.style.borderColor = "";
+                emplacementSelect.style.boxShadow = "";
+            }, 1800);
+
+            document.querySelectorAll(".btn-appliquer-etal").forEach(function (b) {
+                b.textContent = "Appliquer cet étal";
+            });
+            this.textContent = "✓ Étal appliqué";
+
+            emplacementSelect.scrollIntoView({ behavior: "smooth", block: "center" });
+        });
+    });
 });
 </script>
 {% endblock %}

@@ -11,48 +11,129 @@
     </p>
 </div>
 
-<div style="background:#ffffff; border:1px solid #e2e8f0; border-radius:10px; padding:1.5rem; max-width:720px;">
-    <form method="post">
-        {% csrf_token %}
+<div style="display:grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap:1.5rem; align-items:start;">
+    <!-- FORMULAIRE -->
+    <div style="background:#ffffff; border:1px solid #e2e8f0; border-radius:10px; padding:1.5rem;">
+        <form method="post" id="form-creer-permis">
+            {% csrf_token %}
 
-        {% if form.non_field_errors %}
-            <div style="background:#fee2e2; color:#991b1b; padding:0.75rem 1rem; border-radius:8px; margin-bottom:1rem;">
-                {{ form.non_field_errors }}
+            {% if form.non_field_errors %}
+                <div style="background:#fee2e2; color:#991b1b; padding:0.75rem 1rem; border-radius:8px; margin-bottom:1rem;">
+                    {{ form.non_field_errors }}
+                </div>
+            {% endif %}
+
+            {% for field in form %}
+                <div style="margin-bottom:1rem;">
+                    <label for="{{ field.id_for_label }}" style="display:block; font-weight:600; margin-bottom:0.35rem;">
+                        {{ field.label }}
+                    </label>
+                    {{ field }}
+                    {% if field.errors %}
+                        <div style="color:#991b1b; font-size:0.875rem; margin-top:0.25rem;">
+                            {{ field.errors|striptags }}
+                        </div>
+                    {% endif %}
+                </div>
+            {% endfor %}
+
+            <div style="display:flex; flex-wrap:wrap; gap:1rem; align-items:center; font-size:0.82rem; color:#475569; background:#f8fafc; border:1px solid #e2e8f0; border-radius:8px; padding:0.65rem 0.9rem; margin-bottom:1rem;">
+                <span style="display:inline-flex; align-items:center; gap:0.4rem;">
+                    <span style="width:14px; height:14px; border-radius:4px; background:#dbeafe; border:1px solid #3b82f6; display:inline-block;"></span>
+                    Période sélectionnée sur le calendrier
+                </span>
+                <span style="display:inline-flex; align-items:center; gap:0.4rem;">
+                    <span style="width:14px; height:14px; border-radius:4px; background:#fee2e2; border:1px solid #ef4444; display:inline-block;"></span>
+                    Dates déjà réservées sur cet étal (indisponibles)
+                </span>
+            </div>
+
+            <div style="display:flex; gap:0.6rem; margin-top:1.25rem;">
+                <button type="submit" class="btn">Enregistrer le permis</button>
+                <a href="{% url 'marches:liste_permis' %}" class="btn btn-petit" style="text-decoration:none;">
+                    Annuler
+                </a>
+            </div>
+        </form>
+    </div>
+
+    <!-- RECOMMANDATION D'ÉTALS -->
+    <div style="background:#f8fafc; border:1px solid #cbd5e1; border-radius:10px; padding:1.25rem;">
+        <h2 style="margin:0 0 0.35rem 0; font-size:1.1rem; color:#0f172a;">
+            Recommandation automatique d'étals
+        </h2>
+        <p style="margin:0 0 1rem 0; font-size:0.88rem; color:#475569;">
+            Classement calculé selon la zone, l'activité, les équipements & raccordements, la surface et la disponibilité.
+        </p>
+
+        <form method="get" id="form-reco" style="display:flex; gap:0.5rem; margin-bottom:1rem;">
+            <input type="hidden" name="commercant" id="reco-commercant" value="{{ commercant_selectionne.pk|default:'' }}">
+            <input type="hidden" name="date_debut" id="reco-date-debut" value="{{ form.date_debut.value|default:'' }}">
+            <input type="hidden" name="date_fin" id="reco-date-fin" value="{{ form.date_fin.value|default:'' }}">
+            <input type="text" name="zone" value="{{ zone_filtre }}" placeholder="Filtrer par zone (ex: Centre-ville)..." class="form-control" style="flex:1;">
+            <button type="submit" class="btn btn-petit">Actualiser</button>
+        </form>
+
+        {% if commercant_selectionne %}
+            <div style="background:#eff6ff; border:1px solid #bfdbfe; border-radius:8px; padding:0.65rem 0.85rem; margin-bottom:1rem; font-size:0.85rem; color:#1e3a8a;">
+                <strong>Critères de {{ commercant_selectionne }} :</strong>
+                Activité « {{ commercant_selectionne.activite }} »
+                {% if commercant_selectionne.besoin_eau %} • Point d'eau requis{% endif %}
+                {% if commercant_selectionne.besoin_electricite %} • Branchement électrique requis{% endif %}
+                {% if commercant_selectionne.surface_souhaitee %} • {{ commercant_selectionne.surface_souhaitee }} m²{% endif %}
             </div>
         {% endif %}
 
-        {% for field in form %}
-            <div style="margin-bottom:1rem;">
-                <label for="{{ field.id_for_label }}" style="display:block; font-weight:600; margin-bottom:0.35rem;">
-                    {{ field.label }}
-                </label>
-                {{ field }}
-                {% if field.errors %}
-                    <div style="color:#991b1b; font-size:0.875rem; margin-top:0.25rem;">
-                        {{ field.errors|striptags }}
+        {% if recommandations %}
+            <div style="display:flex; flex-direction:column; gap:0.75rem;">
+                {% for rec in recommandations %}
+                    <div style="background:#ffffff; border:1px solid #e2e8f0; border-radius:8px; padding:0.9rem;">
+                        <div style="display:flex; justify-content:space-between; align-items:center; gap:0.5rem; margin-bottom:0.4rem;">
+                            <div>
+                                <strong>{{ rec.emplacement }}</strong>
+                                <span style="font-size:0.8rem; color:#64748b; display:block;">
+                                    {{ rec.emplacement.get_categorie_zone_display }} — {{ rec.emplacement.activite }}
+                                </span>
+                            </div>
+                            <span style="padding:0.25rem 0.6rem; border-radius:999px; font-weight:700; font-size:0.82rem;
+                                {% if rec.niveau == 'excellent' %}background:#dcfce7; color:#166534;
+                                {% elif rec.niveau == 'bon' %}background:#dbeafe; color:#1e40af;
+                                {% else %}background:#fef3c7; color:#92400e;{% endif %}">
+                                {{ rec.score }}/100 · {{ rec.libelle_niveau }}
+                            </span>
+                        </div>
+
+                        {% if rec.raisons %}
+                            <div style="font-size:0.82rem; color:#15803d; margin-bottom:0.35rem;">
+                                {% for r in rec.raisons %}
+                                    <span style="display:inline-block; margin-right:0.5rem;">✓ {{ r }}</span>
+                                {% endfor %}
+                            </div>
+                        {% endif %}
+
+                        {% if rec.alertes %}
+                            <div style="font-size:0.8rem; color:#b45309; margin-bottom:0.5rem;">
+                                {% for a in rec.alertes %}
+                                    <span style="display:inline-block; margin-right:0.5rem;">⚠ {{ a }}</span>
+                                {% endfor %}
+                            </div>
+                        {% endif %}
+
+                        <button type="button"
+                                class="btn btn-petit btn-appliquer-etal"
+                                data-emplacement-id="{{ rec.emplacement.pk }}"
+                                style="margin-top:0.25rem;">
+                            Appliquer cet étal
+                        </button>
                     </div>
-                {% endif %}
+                {% endfor %}
             </div>
-        {% endfor %}
-
-        <div style="display:flex; flex-wrap:wrap; gap:1rem; align-items:center; font-size:0.82rem; color:#475569; background:#f8fafc; border:1px solid #e2e8f0; border-radius:8px; padding:0.65rem 0.9rem; margin-bottom:1rem;">
-            <span style="display:inline-flex; align-items:center; gap:0.4rem;">
-                <span style="width:14px; height:14px; border-radius:4px; background:#dbeafe; border:1px solid #3b82f6; display:inline-block;"></span>
-                Période sélectionnée sur le calendrier
-            </span>
-            <span style="display:inline-flex; align-items:center; gap:0.4rem;">
-                <span style="width:14px; height:14px; border-radius:4px; background:#fee2e2; border:1px solid #ef4444; display:inline-block;"></span>
-                Dates déjà réservées sur cet étal (indisponibles)
-            </span>
-        </div>
-
-        <div style="display:flex; gap:0.6rem; margin-top:1.25rem;">
-            <button type="submit" class="btn">Enregistrer le permis</button>
-            <a href="{% url 'marches:liste_permis' %}" class="btn btn-petit" style="text-decoration:none;">
-                Annuler
-            </a>
-        </div>
-    </form>
+        {% else %}
+            <div style="background:#ffffff; border:1px dashed #cbd5e1; border-radius:8px; padding:1rem; text-align:center; color:#64748b; font-size:0.9rem;">
+                Sélectionnez un commerçant dans le formulaire ou indiquez une zone pour afficher les étals recommandés.
+            </div>
+        {% endif %}
+    </div>
 </div>
 
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/flatpickr/dist/flatpickr.min.css">
@@ -71,9 +152,13 @@
 <script>
 document.addEventListener("DOMContentLoaded", function () {
     const periodesParEmplacement = {{ periodes_par_emplacement_json|default:"{}"|safe }};
+    const commercantSelect = document.getElementById("id_commercant");
     const emplacementSelect = document.getElementById("id_emplacement");
     const debutInput = document.getElementById("id_date_debut");
     const finInput = document.getElementById("id_date_fin");
+    const recoDebut = document.getElementById("reco-date-debut");
+    const recoFin = document.getElementById("reco-date-fin");
+    const formReco = document.getElementById("form-reco");
 
     if (!debutInput || !finInput) return;
 
@@ -81,6 +166,15 @@ document.addEventListener("DOMContentLoaded", function () {
         from: debutInput.value,
         to: finInput.value
     };
+
+    function syncDatesReco() {
+        if (recoDebut) recoDebut.value = debutInput.value || "";
+        if (recoFin) recoFin.value = finInput.value || "";
+    }
+
+    if (formReco) {
+        formReco.addEventListener("submit", syncDatesReco);
+    }
 
     function getPeriodesBloquees() {
         if (!emplacementSelect) return [];
@@ -116,6 +210,7 @@ document.addEventListener("DOMContentLoaded", function () {
         onDayCreate: styliserJours,
         onChange: function (_, dateStr) {
             plageActuelle.to = dateStr;
+            syncDatesReco();
             fpDebut.redraw();
             fpFin.redraw();
         }
@@ -137,6 +232,7 @@ document.addEventListener("DOMContentLoaded", function () {
                 fpFin.setDate(dateStr, false);
             }
             fpFin.set("minDate", dateStr);
+            syncDatesReco();
             fpDebut.redraw();
             fpFin.redraw();
         }
@@ -151,6 +247,42 @@ document.addEventListener("DOMContentLoaded", function () {
             fpFin.redraw();
         });
     }
+
+    if (commercantSelect) {
+        commercantSelect.addEventListener("change", function () {
+            const url = new URL(window.location.href);
+            if (commercantSelect.value) {
+                url.searchParams.set("commercant", commercantSelect.value);
+            } else {
+                url.searchParams.delete("commercant");
+            }
+            if (debutInput.value) url.searchParams.set("date_debut", debutInput.value);
+            if (finInput.value) url.searchParams.set("date_fin", finInput.value);
+            window.location.href = url.toString();
+        });
+    }
+
+    document.querySelectorAll(".btn-appliquer-etal").forEach(function (btn) {
+        btn.addEventListener("click", function () {
+            if (!emplacementSelect) return;
+            emplacementSelect.value = this.dataset.emplacementId;
+            emplacementSelect.dispatchEvent(new Event("change"));
+
+            emplacementSelect.style.borderColor = "#16a34a";
+            emplacementSelect.style.boxShadow = "0 0 0 3px rgba(22, 163, 74, 0.2)";
+            setTimeout(function () {
+                emplacementSelect.style.borderColor = "";
+                emplacementSelect.style.boxShadow = "";
+            }, 1800);
+
+            document.querySelectorAll(".btn-appliquer-etal").forEach(function (b) {
+                b.textContent = "Appliquer cet étal";
+            });
+            this.textContent = "✓ Étal appliqué";
+
+            emplacementSelect.scrollIntoView({ behavior: "smooth", block: "center" });
+        });
+    });
 });
 </script>
 {% endblock %}

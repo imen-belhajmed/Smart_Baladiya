@@ -19,6 +19,15 @@ class Commercant(models.Model):
     cin = models.CharField("CIN", max_length=8, unique=True)
     telephone = models.CharField(max_length=15, blank=True)
     activite = models.CharField("Type d'activité", max_length=100)
+    besoin_eau = models.BooleanField("Besoin en eau", default=False)
+    besoin_electricite = models.BooleanField("Besoin en électricité", default=False)
+    surface_souhaitee = models.DecimalField(
+        "Surface souhaitée (m²)",
+        max_digits=6,
+        decimal_places=2,
+        null=True,
+        blank=True,
+    )
     actif = models.BooleanField("Actif", default=True)
 
     class Meta:
@@ -33,9 +42,36 @@ class Emplacement(models.Model):
         LIBRE = 'libre', 'Libre'
         RESERVE = 'reserve', 'Réservé'
 
+    class CategorieZone(models.TextChoices):
+        CENTRE_VILLE = 'centre_ville', 'Centre-ville'
+        MARCHE_COUVERT = 'marche_couvert', 'Marché couvert'
+        QUARTIER = 'quartier', 'Quartier / Proximité'
+        PERIPHERIE = 'peripherie', 'Périphérie'
+
     numero = models.CharField("Numéro", max_length=20)
     zone = models.CharField(max_length=100)
+    categorie_zone = models.CharField(
+        "Catégorie de zonage",
+        max_length=20,
+        choices=CategorieZone.choices,
+        default=CategorieZone.CENTRE_VILLE,
+    )
     activite = models.CharField("Type d'activité", max_length=100)
+    a_eau = models.BooleanField("Point d'eau disponible", default=False)
+    a_electricite = models.BooleanField("Branchement électrique", default=False)
+    autres_equipements = models.CharField(
+        "Autres équipements",
+        max_length=255,
+        blank=True,
+        default="",
+    )
+    surface_m2 = models.DecimalField(
+        "Surface (m²)",
+        max_digits=6,
+        decimal_places=2,
+        null=True,
+        blank=True,
+    )
     statut = models.CharField(
         max_length=10, choices=Statut.choices, default=Statut.LIBRE
     )
@@ -142,7 +178,8 @@ class Notification(models.Model):
 
     def __str__(self):
         return f"{self.destinataire} : {self.message[:40]}"
-    
+
+
 class DemandePermis(models.Model):
     class Statut(models.TextChoices):
         EN_ATTENTE = 'en_attente', 'En attente'
@@ -154,6 +191,12 @@ class DemandePermis(models.Model):
     )
     zone_souhaitee = models.CharField("Zone souhaitée", max_length=100)
     activite = models.CharField("Type d'activité", max_length=100)
+    equipements_demandes = models.CharField(
+        "Équipements & raccordements demandés",
+        max_length=255,
+        blank=True,
+        default="",
+    )
     date_debut_souhaitee = models.DateField("Date de début souhaitée")
     duree_jours = models.PositiveIntegerField("Durée souhaitée (jours)", default=30)
     commentaire = models.TextField("Commentaire", blank=True)

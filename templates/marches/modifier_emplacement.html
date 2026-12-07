@@ -15,18 +15,102 @@
             </div>
         {% endif %}
 
-        {% for field in form %}
-            <div class="form-group">
-                <label for="{{ field.id_for_label }}">{{ field.label }}</label>
-                {{ field }}
-                {% if field.errors %}
-                    <div class="error">{{ field.errors }}</div>
-                {% endif %}
-                {% if field.help_text %}
-                    <small>{{ field.help_text }}</small>
-                {% endif %}
+        <div class="form-group">
+            <label for="{{ form.numero.id_for_label }}">{{ form.numero.label }}</label>
+            {{ form.numero }}
+            {% if form.numero.errors %}
+                <div class="error">{{ form.numero.errors }}</div>
+            {% endif %}
+        </div>
+
+        <div class="form-group">
+            <label for="{{ form.zone.id_for_label }}">{{ form.zone.label }}</label>
+            {{ form.zone }}
+            {% if form.zone.errors %}
+                <div class="error">{{ form.zone.errors }}</div>
+            {% endif %}
+        </div>
+
+        <div class="form-group">
+            <label for="{{ form.categorie_zone.id_for_label }}">{{ form.categorie_zone.label }}</label>
+            {{ form.categorie_zone }}
+            {% if form.categorie_zone.errors %}
+                <div class="error">{{ form.categorie_zone.errors }}</div>
+            {% endif %}
+        </div>
+
+        <div class="form-group">
+            <label for="{{ form.activite.id_for_label }}">{{ form.activite.label }}</label>
+            {{ form.activite }}
+            {% if form.activite.errors %}
+                <div class="error">{{ form.activite.errors }}</div>
+            {% endif %}
+        </div>
+
+        <!-- Équipements & raccordements -->
+        <div class="form-group">
+            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:0.5rem;">
+                <label style="margin:0; font-weight:700;">Équipements & raccordements</label>
+                <button type="button" id="btn-toggle-equip" class="btn btn-secondary" style="padding:0.3rem 0.7rem; font-size:0.85rem;">
+                    + Ajouter un équipement
+                </button>
             </div>
-        {% endfor %}
+
+            <div style="background:#f8fafc; border:1px solid #e2e8f0; border-radius:8px; padding:0.9rem 1rem;">
+                <div id="grille-checkboxes-equip" style="display:flex; flex-wrap:wrap; gap:1.25rem;">
+                    <label for="{{ form.a_eau.id_for_label }}" style="display:inline-flex; align-items:center; gap:0.5rem; margin:0; cursor:pointer; font-weight:600;">
+                        {{ form.a_eau }} {{ form.a_eau.label }}
+                    </label>
+                    <label for="{{ form.a_electricite.id_for_label }}" style="display:inline-flex; align-items:center; gap:0.5rem; margin:0; cursor:pointer; font-weight:600;">
+                        {{ form.a_electricite }} {{ form.a_electricite.label }}
+                    </label>
+                </div>
+
+                {{ form.autres_equipements }}
+
+                <div id="box-ajout-equip" style="display:none; margin-top:0.75rem; padding-top:0.75rem; border-top:1px dashed #cbd5e1;">
+                    <div style="display:flex; gap:0.5rem; align-items:center;">
+                        <input type="text" id="input-nouvel-equip" class="form-control"
+                               placeholder="Ex : Abri couvert, Évacuation eaux usées...">
+                        <button type="button" id="btn-valider-equip" class="btn btn-primary" style="white-space:nowrap;">
+                            Ajouter
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="form-group">
+            <label for="{{ form.surface_m2.id_for_label }}">{{ form.surface_m2.label }}</label>
+            {{ form.surface_m2 }}
+            {% if form.surface_m2.errors %}
+                <div class="error">{{ form.surface_m2.errors }}</div>
+            {% endif %}
+        </div>
+
+        <div class="form-group">
+            <label for="{{ form.statut.id_for_label }}">{{ form.statut.label }}</label>
+            {{ form.statut }}
+            {% if form.statut.errors %}
+                <div class="error">{{ form.statut.errors }}</div>
+            {% endif %}
+        </div>
+
+        <div class="form-group">
+            <label for="{{ form.latitude.id_for_label }}">{{ form.latitude.label }}</label>
+            {{ form.latitude }}
+            {% if form.latitude.errors %}
+                <div class="error">{{ form.latitude.errors }}</div>
+            {% endif %}
+        </div>
+
+        <div class="form-group">
+            <label for="{{ form.longitude.id_for_label }}">{{ form.longitude.label }}</label>
+            {{ form.longitude }}
+            {% if form.longitude.errors %}
+                <div class="error">{{ form.longitude.errors }}</div>
+            {% endif %}
+        </div>
 
         <button type="submit" class="btn btn-primary">Enregistrer les modifications</button>
         <a href="{% url 'marches:detail_emplacement' emplacement.pk %}" class="btn btn-secondary">
@@ -34,4 +118,80 @@
         </a>
     </form>
 </div>
+
+<script>
+document.addEventListener("DOMContentLoaded", function () {
+    const hiddenEquip = document.getElementById("id_equipements_demandes")
+                     || document.getElementById("id_autres_equipements");
+    const grille = document.getElementById("grille-checkboxes-equip");
+    const btnToggle = document.getElementById("btn-toggle-equip");
+    const boxAjout = document.getElementById("box-ajout-equip");
+    const inputEquip = document.getElementById("input-nouvel-equip");
+    const btnValider = document.getElementById("btn-valider-equip");
+
+    if (!grille || !btnToggle || !boxAjout || !inputEquip || !btnValider) return;
+
+    function syncHidden() {
+        if (!hiddenEquip) return;
+        const coches = [];
+        grille.querySelectorAll("input[type='checkbox'].equip-ajoutee-cb").forEach(function (cb) {
+            if (cb.checked) coches.push(cb.value);
+        });
+        hiddenEquip.value = coches.join(", ");
+    }
+
+    function creerCaseEquipement(texte, cocheParDefaut = true) {
+        const nom = texte.trim();
+        if (!nom) return;
+
+        const dejaPresent = Array.from(grille.querySelectorAll("input[type='checkbox'].equip-ajoutee-cb"))
+            .some(function (cb) { return cb.value.toLowerCase() === nom.toLowerCase(); });
+        if (dejaPresent) return;
+
+        const label = document.createElement("label");
+        label.style.cssText = "display:inline-flex; align-items:center; gap:0.5rem; font-weight:600; cursor:pointer; margin:0;";
+
+        const checkbox = document.createElement("input");
+        checkbox.type = "checkbox";
+        checkbox.className = "form-check-input equip-ajoutee-cb";
+        checkbox.value = nom;
+        checkbox.checked = cocheParDefaut;
+        checkbox.addEventListener("change", syncHidden);
+
+        label.appendChild(checkbox);
+        label.appendChild(document.createTextNode(" " + nom));
+        grille.appendChild(label);
+
+        syncHidden();
+    }
+
+    if (hiddenEquip && hiddenEquip.value) {
+        hiddenEquip.value.split(",").forEach(function (item) {
+            if (item.trim()) creerCaseEquipement(item.trim(), true);
+        });
+    }
+
+    btnToggle.addEventListener("click", function () {
+        const estCache = boxAjout.style.display === "none" || boxAjout.style.display === "";
+        boxAjout.style.display = estCache ? "block" : "none";
+        if (estCache) inputEquip.focus();
+    });
+
+    function ajouterDepuisChamp() {
+        const valeur = inputEquip.value.trim();
+        if (!valeur) return;
+        creerCaseEquipement(valeur, true);
+        inputEquip.value = "";
+        inputEquip.focus();
+    }
+
+    btnValider.addEventListener("click", ajouterDepuisChamp);
+    inputEquip.addEventListener("keydown", function (e) {
+        if (e.key === "Enter") {
+            e.preventDefault();
+            ajouterDepuisChamp();
+        }
+    });
+});
+</script>
 {% endblock %}

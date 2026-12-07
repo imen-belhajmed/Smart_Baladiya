@@ -17,7 +17,13 @@
     <ul>
         <li><strong>Numéro :</strong> {{ emplacement.numero }}</li>
         <li><strong>Zone :</strong> {{ emplacement.zone }}</li>
+        <li><strong>Catégorie de zonage :</strong> {{ emplacement.get_categorie_zone_display }}</li>
         <li><strong>Type d'activité :</strong> {{ emplacement.activite }}</li>
+        <li><strong>Surface :</strong> {% if emplacement.surface_m2 %}{{ emplacement.surface_m2 }} m²{% else %}Non renseignée{% endif %}</li>
+        <li><strong>Équipements :</strong>
+            Eau : {% if emplacement.a_eau %}Oui{% else %}Non{% endif %} —
+            Électricité : {% if emplacement.a_electricite %}Oui{% else %}Non{% endif %}
+        </li>
         <li>
             <strong>Statut :</strong>
             {% if emplacement.statut == 'libre' %}

@@ -10,11 +10,20 @@ class EmplacementForm(forms.ModelForm):
         fields = [
             'numero',
             'zone',
+            'categorie_zone',
             'activite',
+            'a_eau',
+            'a_electricite',
+            'autres_equipements',
+            'surface_m2',
             'statut',
             'latitude',
             'longitude',
         ]
+        labels = {
+            'a_eau': "Point d'eau disponible",
+            'a_electricite': "Branchement électrique",
+        }
         widgets = {
             'numero': forms.TextInput(attrs={
                 'class': 'form-control',
@@ -24,9 +33,25 @@ class EmplacementForm(forms.ModelForm):
                 'class': 'form-control',
                 'placeholder': 'Ex : Centre-ville',
             }),
+            'categorie_zone': forms.Select(attrs={
+                'class': 'form-control',
+            }),
             'activite': forms.TextInput(attrs={
                 'class': 'form-control',
                 'placeholder': 'Ex : Fruits et légumes',
+            }),
+            'a_eau': forms.CheckboxInput(attrs={
+                'class': 'form-check-input',
+            }),
+            'a_electricite': forms.CheckboxInput(attrs={
+                'class': 'form-check-input',
+            }),
+            'autres_equipements': forms.HiddenInput(),
+            'surface_m2': forms.NumberInput(attrs={
+                'class': 'form-control',
+                'step': '0.5',
+                'min': '0',
+                'placeholder': 'Ex : 12.0',
             }),
             'statut': forms.Select(attrs={
                 'class': 'form-control',
@@ -53,6 +78,9 @@ class CommercantForm(forms.ModelForm):
             'cin',
             'telephone',
             'activite',
+            'besoin_eau',
+            'besoin_electricite',
+            'surface_souhaitee',
             'actif',
         ]
         widgets = {
@@ -76,6 +104,18 @@ class CommercantForm(forms.ModelForm):
             'activite': forms.TextInput(attrs={
                 'class': 'form-control',
                 'placeholder': 'Ex : Fruits et légumes',
+            }),
+            'besoin_eau': forms.CheckboxInput(attrs={
+                'class': 'form-check-input',
+            }),
+            'besoin_electricite': forms.CheckboxInput(attrs={
+                'class': 'form-check-input',
+            }),
+            'surface_souhaitee': forms.NumberInput(attrs={
+                'class': 'form-control',
+                'step': '0.5',
+                'min': '0',
+                'placeholder': 'Ex : 10.0',
             }),
             'actif': forms.CheckboxInput(attrs={
                 'class': 'form-check-input',
@@ -118,12 +158,36 @@ class DemandePermisForm(forms.ModelForm):
         required=False,
         widget=forms.TextInput(attrs={'class': 'form-control', 'placeholder': 'Ex : 20 123 456'}),
     )
+    besoin_eau = forms.BooleanField(
+        required=False,
+        label="Point d'eau disponible",
+        widget=forms.CheckboxInput(attrs={'class': 'form-check-input'}),
+    )
+    besoin_electricite = forms.BooleanField(
+        required=False,
+        label="Branchement électrique",
+        widget=forms.CheckboxInput(attrs={'class': 'form-check-input'}),
+    )
+    surface_souhaitee = forms.DecimalField(
+        required=False,
+        min_value=0,
+        max_digits=6,
+        decimal_places=2,
+        label="Surface souhaitée (m²)",
+        widget=forms.NumberInput(attrs={
+            'class': 'form-control',
+            'step': '0.5',
+            'min': '0',
+            'placeholder': 'Ex : 10.0',
+        }),
+    )
 
     class Meta:
         model = DemandePermis
         fields = [
             'zone_souhaitee',
             'activite',
+            'equipements_demandes',
             'date_debut_souhaitee',
             'duree_jours',
             'commentaire',
@@ -137,6 +201,7 @@ class DemandePermisForm(forms.ModelForm):
                 'class': 'form-control',
                 'placeholder': 'Ex : Fruits et légumes, Artisanat...',
             }),
+            'equipements_demandes': forms.HiddenInput(),
             'date_debut_souhaitee': forms.DateInput(attrs={
                 'class': 'form-control',
                 'type': 'date',
@@ -163,6 +228,9 @@ class DemandePermisForm(forms.ModelForm):
             self.fields['cin'].initial = profil.cin
             self.fields['telephone'].initial = profil.telephone
             self.fields['activite'].initial = profil.activite
+            self.fields['besoin_eau'].initial = profil.besoin_eau
+            self.fields['besoin_electricite'].initial = profil.besoin_electricite
+            self.fields['surface_souhaitee'].initial = profil.surface_souhaitee
         elif user:
             self.fields['nom'].initial = user.last_name
             self.fields['prenom'].initial = user.first_name
@@ -254,10 +322,11 @@ class AccepterDemandeForm(forms.ModelForm):
             'date_debut': forms.DateInput(attrs={'class': 'form-control', 'type': 'date'}),
             'date_fin': forms.DateInput(attrs={'class': 'form-control', 'type': 'date'}),
         }
+
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         self.fields['emplacement'].queryset = Emplacement.objects.all()
-        
+
     def clean(self):
         cleaned_data = super().clean()
         emplacement = cleaned_data.get('emplacement')
@@ -313,7 +382,6 @@ class ModifierPermisForm(forms.ModelForm):
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
-        # Empêche de repasser un permis annulé en actif/suspendu via ce formulaire
         if self.instance and self.instance.pk and self.instance.statut == Permis.Statut.ANNULE:
             self.fields['statut'].choices = [
                 (Permis.Statut.ANNULE, Permis.Statut.ANNULE.label)
