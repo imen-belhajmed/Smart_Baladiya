@@ -4,7 +4,7 @@
 {% block content %}
 {% include "marches/_nav_marches.html" %}
 
-<div style="display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:1rem; margin-bottom:1.25rem;">
+<div class="no-print" style="display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:1rem; margin-bottom:1.25rem;">
     <div>
         <h1 style="margin:0 0 0.25rem 0;">Permis d'occupation — {{ permis.emplacement }}</h1>
         <p style="margin:0; color:#64748b;">Attestation officielle d'occupation d'emplacement municipal.</p>
@@ -21,48 +21,89 @@
     {% endif %}
 </div>
 
-<div style="background:#ffffff; border:1px solid #e2e8f0; border-radius:10px; padding:1.5rem; margin-bottom:1.5rem;">
-    <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(240px, 1fr)); gap:1rem 1.5rem;">
-        <div>
-            <div style="font-size:0.8rem; text-transform:uppercase; color:#64748b; font-weight:600; margin-bottom:0.2rem;">Code officiel (UUID)</div>
-            <code style="background:#f1f5f9; padding:4px 8px; border-radius:5px; font-size:0.9rem;">{{ permis.code }}</code>
-        </div>
+<div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(300px, 1fr)); gap:1.5rem; align-items:start; margin-bottom:1.5rem;">
+    <div style="background:#ffffff; border:1px solid #e2e8f0; border-radius:10px; padding:1.5rem;">
+        <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(220px, 1fr)); gap:1rem 1.5rem;">
+            <div>
+                <div style="font-size:0.8rem; text-transform:uppercase; color:#64748b; font-weight:600; margin-bottom:0.2rem;">Code officiel (UUID)</div>
+                <code style="background:#f1f5f9; padding:4px 8px; border-radius:5px; font-size:0.85rem; word-break:break-all;">{{ permis.code }}</code>
+            </div>
 
-        <div>
-            <div style="font-size:0.8rem; text-transform:uppercase; color:#64748b; font-weight:600; margin-bottom:0.2rem;">Commerçant</div>
-            <div style="font-weight:600;">{{ permis.commercant }} <span style="color:#64748b; font-weight:400;">(CIN : {{ permis.commercant.cin }})</span></div>
-        </div>
+            <div>
+                <div style="font-size:0.8rem; text-transform:uppercase; color:#64748b; font-weight:600; margin-bottom:0.2rem;">Commerçant</div>
+                <div style="font-weight:600;">{{ permis.commercant }} <span style="color:#64748b; font-weight:400;">(CIN : {{ permis.commercant.cin }})</span></div>
+            </div>
 
-        <div>
-            <div style="font-size:0.8rem; text-transform:uppercase; color:#64748b; font-weight:600; margin-bottom:0.2rem;">Activité</div>
-            <div>{{ permis.commercant.activite }}</div>
-        </div>
+            <div>
+                <div style="font-size:0.8rem; text-transform:uppercase; color:#64748b; font-weight:600; margin-bottom:0.2rem;">Activité</div>
+                <div>{{ permis.commercant.activite }}</div>
+            </div>
 
-        <div>
-            <div style="font-size:0.8rem; text-transform:uppercase; color:#64748b; font-weight:600; margin-bottom:0.2rem;">Emplacement attribué</div>
-            <div>{{ permis.emplacement }}</div>
-        </div>
+            <div>
+                <div style="font-size:0.8rem; text-transform:uppercase; color:#64748b; font-weight:600; margin-bottom:0.2rem;">Emplacement attribué</div>
+                <div>{{ permis.emplacement }}</div>
+            </div>
 
-        <div>
-            <div style="font-size:0.8rem; text-transform:uppercase; color:#64748b; font-weight:600; margin-bottom:0.2rem;">Période de validité</div>
-            <div>Du <strong>{{ permis.date_debut|date:"d/m/Y" }}</strong> au <strong>{{ permis.date_fin|date:"d/m/Y" }}</strong></div>
-        </div>
+            <div>
+                <div style="font-size:0.8rem; text-transform:uppercase; color:#64748b; font-weight:600; margin-bottom:0.2rem;">Période de validité</div>
+                <div>Du <strong>{{ permis.date_debut|date:"d/m/Y" }}</strong> au <strong>{{ permis.date_fin|date:"d/m/Y" }}</strong></div>
+            </div>
 
-        <div>
-            <div style="font-size:0.8rem; text-transform:uppercase; color:#64748b; font-weight:600; margin-bottom:0.2rem;">Statut administratif</div>
-            <div><strong>{{ permis.get_statut_display }}</strong></div>
-        </div>
+            <div>
+                <div style="font-size:0.8rem; text-transform:uppercase; color:#64748b; font-weight:600; margin-bottom:0.2rem;">Statut administratif</div>
+                <div><strong>{{ permis.get_statut_display }}</strong></div>
+            </div>
 
-        {% if permis.cree_par %}
-            <div style="grid-column:1 / -1; padding-top:0.75rem; border-top:1px solid #f1f5f9; color:#64748b; font-size:0.9rem;">
-                Délivré par <strong>{{ permis.cree_par }}</strong> le {{ permis.date_creation|date:"d/m/Y H:i" }}
+            {% if permis.cree_par %}
+                <div style="grid-column:1 / -1; padding-top:0.75rem; border-top:1px solid #f1f5f9; color:#64748b; font-size:0.9rem;">
+                    Délivré par <strong>{{ permis.cree_par }}</strong> le {{ permis.date_creation|date:"d/m/Y H:i" }}
+                </div>
+            {% endif %}
+        </div>
+    </div>
+
+    <div style="background:#ffffff; border:1px solid #e2e8f0; border-radius:10px; padding:1.5rem; text-align:center;">
+        <div style="font-size:0.85rem; text-transform:uppercase; color:#475569; font-weight:700; margin-bottom:0.35rem;">
+            QR Code de contrôle terrain
+        </div>
+        <p style="margin:0 0 1rem 0; font-size:0.85rem; color:#64748b;">
+            Scannez ce code pour vérifier instantanément la validité du permis.
+        </p>
+
+        {% if permis.qr_code and permis.qr_code.url %}
+            <div style="display:inline-block; padding:0.75rem; background:#ffffff; border:1px solid #cbd5e1; border-radius:10px; margin-bottom:1rem;">
+                <img src="{{ permis.qr_code.url }}" alt="QR Code du permis {{ permis.code }}" style="width:190px; height:190px; display:block;">
+            </div>
+        {% else %}
+            <div style="background:#fef3c7; color:#92400e; padding:0.75rem; border-radius:8px; font-size:0.85rem; margin-bottom:1rem;">
+                Le QR code n'est pas encore généré pour ce permis.
+            </div>
+        {% endif %}
+
+        {% if permis.token_verification %}
+            <div style="font-size:0.78rem; color:#64748b; margin-bottom:0.9rem;">
+                Jeton : <code style="background:#f1f5f9; padding:2px 6px; border-radius:4px;">{{ permis.token_verification }}</code>
+            </div>
+
+            <div class="no-print" style="display:flex; flex-wrap:wrap; justify-content:center; gap:0.5rem;">
+                <a href="{% url 'marches:verifier_permis' permis.token_verification %}" class="btn btn-petit" style="text-decoration:none;">
+                    Tester la vérification
+                </a>
+                {% if permis.qr_code and permis.qr_code.url %}
+                    <a href="{{ permis.qr_code.url }}" download class="btn btn-petit" style="text-decoration:none;">
+                        Télécharger PNG
+                    </a>
+                {% endif %}
+                <button type="button" onclick="window.print();" class="btn btn-petit">
+                    Imprimer l'attestation
+                </button>
             </div>
         {% endif %}
     </div>
 </div>
 
 {% if request.user.est_agent %}
-    <div style="display:flex; flex-wrap:wrap; gap:0.6rem; margin-bottom:1.25rem;">
+    <div class="no-print" style="display:flex; flex-wrap:wrap; gap:0.6rem; margin-bottom:1.25rem;">
         {% if permis.statut != 'annule' %}
             <a href="{% url 'marches:modifier_permis' permis.pk %}" class="btn btn-petit" style="background:#e0f2fe; color:#075985; border-color:#7dd3fc; text-decoration:none;">
                 Modifier
@@ -93,8 +134,16 @@
             </form>
         {% endif %}
     </div>
-    <a href="{% url 'marches:liste_permis' %}" class="btn btn-petit" style="text-decoration:none;">← Retour aux permis</a>
+    <a href="{% url 'marches:liste_permis' %}" class="btn btn-petit no-print" style="text-decoration:none;">← Retour aux permis</a>
 {% else %}
-    <a href="{% url 'marches:mes_demandes' %}" class="btn btn-petit" style="text-decoration:none;">← Retour à mes demandes &amp; permis</a>
+    <a href="{% url 'marches:mes_demandes' %}" class="btn btn-petit no-print" style="text-decoration:none;">← Retour à mes demandes &amp; permis</a>
 {% endif %}
+
+<style>
+@media print {
+    .no-print {
+        display: none !important;
+    }
+}
+</style>
 {% endblock %}

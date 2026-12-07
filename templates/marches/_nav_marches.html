@@ -14,9 +14,23 @@
             {% endif %}
 
             {% if request.resolver_match.url_name == 'liste_demandes_permis' %}
-                <a href="{% url 'marches:liste_demandes_permis' %}" class="btn btn-petit btn-bleu">Demandes de permis</a>
+                <a href="{% url 'marches:liste_demandes_permis' %}" class="btn btn-petit btn-bleu" style="display:inline-flex; align-items:center; gap:0.35rem;">
+                    Demandes de permis
+                    {% if nb_demandes_en_attente > 0 %}
+                        <span style="background:#dc2626; color:#ffffff; font-size:0.72rem; font-weight:700; line-height:1; padding:0.2rem 0.45rem; border-radius:9999px;">
+                            {{ nb_demandes_en_attente }}
+                        </span>
+                    {% endif %}
+                </a>
             {% else %}
-                <a href="{% url 'marches:liste_demandes_permis' %}" class="btn btn-petit">Demandes de permis</a>
+                <a href="{% url 'marches:liste_demandes_permis' %}" class="btn btn-petit" style="display:inline-flex; align-items:center; gap:0.35rem;">
+                    Demandes de permis
+                    {% if nb_demandes_en_attente > 0 %}
+                        <span style="background:#dc2626; color:#ffffff; font-size:0.72rem; font-weight:700; line-height:1; padding:0.2rem 0.45rem; border-radius:9999px;">
+                            {{ nb_demandes_en_attente }}
+                        </span>
+                    {% endif %}
+                </a>
             {% endif %}
 
             {% if request.resolver_match.url_name == 'liste_permis' %}

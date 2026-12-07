@@ -50,6 +50,7 @@ TEMPLATES = [
                 'django.contrib.auth.context_processors.auth',
                 'django.contrib.messages.context_processors.messages',
                 'actualites.context_processors.alerte_urgente_contexte',
+                'marches.context_processors.notifications_admin',
             ],
         },
     },
@@ -90,3 +91,4 @@ LOGOUT_REDIRECT_URL = 'home'
 # ===== Fichiers médias (uploads) =====
 MEDIA_URL = '/media/'
 MEDIA_ROOT = BASE_DIR / 'media'
+

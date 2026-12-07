@@ -17,6 +17,7 @@ dependencies = [
     "langchain>=1.5.2",
     "langgraph>=1.2.25",
     "langchain-azure-ai>=1.2.3",
+    "qrcode[pil]>=8.2",
 ]
 
 [project.scripts]
