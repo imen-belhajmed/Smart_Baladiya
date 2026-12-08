@@ -594,7 +594,7 @@ class ForumModerationTests(TestCase):
         self.assertIn('value="hide"', comment_actions)
         self.assertIn('value="delete"', comment_actions)
         self.assertIn('value="lock"', comment_actions)
-        self.assertIn('value="unlock"', comment_actions)
+        self.assertNotIn('value="unlock"', comment_actions)
         self.assertNotIn('value="approve"', comment_actions)
         self.assertNotIn('value="restore"', comment_actions)
         self.assertContains(response, "Cannot start discussions; comments allowed")
@@ -896,7 +896,7 @@ class ForumModerationTests(TestCase):
         self.assertIn('value="hide"', comment_actions)
         self.assertIn('value="delete"', comment_actions)
         self.assertIn('value="lock"', comment_actions)
-        self.assertIn('value="unlock"', comment_actions)
+        self.assertNotIn('value="unlock"', comment_actions)
         self.assertNotIn('value="approve"', comment_actions)
         self.assertNotIn('value="restore"', comment_actions)
         reply_response = self.client.get(
