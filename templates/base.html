@@ -27,6 +27,7 @@
         <a href="{% url 'forum:dashboard' %}"{% if request.resolver_match.namespace == 'forum' %} class="is-current" aria-current="page"{% endif %}>Forum &amp; &Eacute;v&eacute;nements</a>
         <a href="{% url 'actualites:list' %}"{% if request.resolver_match.namespace == 'actualites' %} class="is-current" aria-current="page"{% endif %}>Actualit&eacute;s &amp; Alertes</a>
         <a href="{% url 'collecte:route_list' %}"{% if request.resolver_match.namespace == 'collecte' %} class="is-current" aria-current="page"{% endif %}>D&eacute;chets &amp; Collecte</a>
+        {% if user.est_agent %}<a href="{% url 'pilotage:tableau_bord' %}"{% if request.resolver_match.namespace == 'pilotage' %} class="is-current" aria-current="page"{% endif %}>Pilotage</a>{% endif %}
         {% if user.is_authenticated %}
             <a href="{% url 'accounts:dashboard' %}"{% if request.resolver_match.namespace == 'accounts' and request.resolver_match.url_name == 'dashboard' %} class="is-current" aria-current="page"{% endif %}>Mon espace</a>
             {% if user.est_administrateur %}

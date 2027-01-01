@@ -1511,3 +1511,10 @@ form.formulaire.formulaire-alerte .mode-choix small{color:var(--gris); font-size
     .moderation-queue-item-actions{align-self:flex-end}
 }
 
+/* Menu principal : resserré pour que les 9 liens (dont Pilotage) tiennent sans se chevaucher (grands écrans) */
+@media(min-width:1051px){
+    .navbar-inner{gap:.5rem}
+    .navbar .links{gap:0}
+    .navbar .links a{padding:.5rem .34rem; font-size:.76rem}
+    .navbar .brand small{display:none}
+}
