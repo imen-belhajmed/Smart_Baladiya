@@ -1,0 +1,62 @@
+{% extends "base.html" %}
+{% block title %}Priorités{% endblock %}
+{% block content %}
+{% include "pilotage/_nav.html" with active="priorites" %}
+
+<h1 class="pl-titre">Système de priorité intelligent</h1>
+<p class="pl-sous-titre">Toutes les actions à mener dans la commune, classées de la plus urgente à la moins urgente. Chaque score est expliqué : on voit exactement pourquoi une tâche passe avant une autre.</p>
+
+<div class="pl-filtres">
+    <a href="{% url 'pilotage:priorites' %}"{% if not niveau_choisi and not module_choisi %} class="actif"{% endif %}>Tout</a>
+    <a href="?niveau=critique"{% if niveau_choisi == 'critique' %} class="actif"{% endif %}>Critiques</a>
+    <a href="?niveau=elevee"{% if niveau_choisi == 'elevee' %} class="actif"{% endif %}>Élevées</a>
+    <a href="?niveau=moyenne"{% if niveau_choisi == 'moyenne' %} class="actif"{% endif %}>Moyennes</a>
+    {% for cle, libelle in modules %}
+    <a href="?module={{ cle }}"{% if module_choisi == cle %} class="actif"{% endif %}>{{ libelle }}</a>
+    {% endfor %}
+</div>
+
+{% if items %}
+<div class="pl-tableau-conteneur">
+    <table class="pl-tableau">
+        <thead><tr><th>Score</th><th>Action à mener et pourquoi</th><th>Module</th><th>Équipe suggérée</th></tr></thead>
+        <tbody>
+        {% for i in items %}
+            <tr>
+                <td><span class="pl-score {{ i.niveau }}">{{ i.score }}</span></td>
+                <td>
+                    {% if i.url %}<a href="{{ i.url }}"><strong>{{ i.titre }}</strong></a>{% else %}<strong>{{ i.titre }}</strong>{% endif %}
+                    <ul class="pl-raisons">{% for r in i.raisons %}<li>{{ r }}</li>{% endfor %}</ul>
+                </td>
+                <td>{{ i.module_libelle }}</td>
+                <td>{{ i.equipe }}</td>
+            </tr>
+        {% endfor %}
+        </tbody>
+    </table>
+</div>
+{% else %}
+<div class="pl-vide">Aucune action à afficher avec ce filtre.</div>
+{% endif %}
+
+<div class="pl-grille" style="margin-top:1.5rem;">
+    <section class="pl-carte">
+        <h2>Répartition des tâches par équipe</h2>
+        {% for ligne in repartition %}
+        <div class="pl-kpi">
+            <span>{{ ligne.equipe }}<small class="pl-aide">{{ ligne.nb }} action(s) dont {{ ligne.critiques }} critique(s)</small></span>
+            <strong>{{ ligne.part }} %</strong>
+        </div>
+        {% empty %}
+        <p class="pl-sous-titre" style="margin:0;">Rien à répartir.</p>
+        {% endfor %}
+    </section>
+    <section class="pl-carte">
+        <h2>Comment le score est calculé</h2>
+        <dl class="pl-regles">
+            {% for nom, regle in regles %}<dt>{{ nom }}</dt><dd>{{ regle }}</dd>{% endfor %}
+        </dl>
+        <p class="pl-aide" style="margin-top:.75rem;">Niveaux : critique à partir de 75, élevée à partir de 50, moyenne en dessous.</p>
+    </section>
+</div>
+{% endblock %}

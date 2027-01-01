@@ -1,0 +1,101 @@
+{% extends "base.html" %}
+{% load static %}
+{% block title %}Prédictions{% endblock %}
+{% block content %}
+{% include "pilotage/_nav.html" with active="predictions" %}
+
+<h1 class="pl-titre">Prédictions : incidents et besoins municipaux</h1>
+<p class="pl-sous-titre">Les données passées servent à anticiper la suite. <strong>Prévision</strong> : le nombre d'incidents des prochains mois, par tendance (régression linéaire). <strong>Prédiction</strong> : pour un élément précis, par exemple la date où un conteneur sera plein. Plus l'historique est long, plus le résultat est fiable : la fiabilité est indiquée à chaque fois.</p>
+
+<section class="pl-carte" style="margin-bottom:1.5rem;">
+    <h2>Incidents attendus dans les 3 prochains mois</h2>
+    {% if incidents and not incidents.vide %}
+        <div class="pl-note{% if incidents.fiabilite == 'bonne' %} ok{% endif %}">
+            Tendance : <strong>{{ incidents.tendance }}</strong>
+            ({{ incidents.pente|floatformat:1 }} incident par mois) · Fiabilité : <strong>{{ incidents.fiabilite }}</strong>
+            (R² = {{ incidents.r2 }}). {{ incidents.message_fiabilite }}
+        </div>
+        <div class="pl-graphique"><canvas id="graphique-incidents" aria-label="Historique et prévision des incidents"></canvas></div>
+        <div class="pl-tableau-conteneur" style="margin-top:1rem;">
+            <table class="pl-tableau">
+                <thead><tr><th>Catégorie</th><th>Total (6 mois)</th><th>Prévu le mois prochain</th><th>Évolution</th></tr></thead>
+                <tbody>
+                {% for c in incidents.categories %}
+                    <tr><td>{{ c.categorie }}</td><td>{{ c.total }}</td><td>{{ c.prochain_mois }}</td>
+                        <td><span class="pl-evolution-{{ c.evolution }}">{{ c.evolution|capfirst }}</span></td></tr>
+                {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    {% else %}
+        <div class="pl-vide">Pas encore assez d'incidents sur les mois écoulés pour établir une prévision.</div>
+    {% endif %}
+</section>
+
+<section class="pl-carte" style="margin-bottom:1.5rem;">
+    <h2>Où les incidents risquent-ils de se reproduire ?</h2>
+    {% if zones_risque and not zones_risque.vide %}
+        <div class="pl-note">Méthode : la carte est découpée en carrés d'environ 500 m. Risque = incidents des {{ zones_risque.jours }} derniers jours + incidents des 30 derniers jours (la situation récente compte davantage).</div>
+        <table class="pl-tableau">
+            <thead><tr><th>Zone (carré d'environ 500 m)</th><th>Incidents (90 j)</th><th>Dont 30 derniers jours</th><th>Type le plus fréquent</th><th>Risque</th></tr></thead>
+            <tbody>
+            {% for z in zones_risque.zones %}
+                <tr><td><a href="{{ z.lien }}" target="_blank" rel="noopener">{{ z.latitude }}, {{ z.longitude }}</a></td>
+                    <td>{{ z.n90 }}</td><td>{{ z.n30 }}</td><td>{{ z.categorie }}</td><td><strong>{{ z.score }}</strong></td></tr>
+            {% endfor %}
+            </tbody>
+        </table>
+    {% else %}
+        <div class="pl-vide">Pas encore de zone avec au moins 2 incidents sur les {{ zones_risque.jours|default:90 }} derniers jours.</div>
+    {% endif %}
+</section>
+
+<div class="pl-grille">
+    <section class="pl-carte">
+        <h2>Demandes de permis attendues ({{ permis.mois_prochain|default:"mois en cours" }})</h2>
+        {% if permis and not permis.vide %}
+            {% if permis.avertissement %}<div class="pl-note">{{ permis.avertissement }}</div>{% endif %}
+            <table class="pl-tableau">
+                <thead><tr><th>Zone</th><th>Prévu</th><th>Étals libres</th><th>Besoin</th></tr></thead>
+                <tbody>
+                {% for z in permis.zones %}
+                    <tr><td>{{ z.zone }}</td><td>{{ z.prevu }} <span class="pl-evolution-{{ z.evolution }}">({{ z.evolution }})</span></td>
+                        <td>{{ z.libres }}</td>
+                        <td>{% if z.deficit %}<strong style="color:var(--rouge)">Il manque {{ z.deficit }} étal(s)</strong>{% else %}Suffisant{% endif %}</td></tr>
+                {% endfor %}
+                </tbody>
+            </table>
+        {% else %}
+            <div class="pl-vide">Aucune demande de permis sur les mois écoulés.</div>
+        {% endif %}
+    </section>
+
+    <section class="pl-carte">
+        <h2>Conteneurs : quand seront-ils pleins ?</h2>
+        {% if conteneurs and not conteneurs.vide %}
+            <table class="pl-tableau">
+                <thead><tr><th>Conteneur</th><th>Niveau</th><th>Plein dans</th></tr></thead>
+                <tbody>
+                {% for c in conteneurs.conteneurs %}
+                    <tr>
+                        <td>{{ c.code }}<small class="pl-aide">{{ c.point }}</small></td>
+                        <td>{{ c.niveau }} %</td>
+                        <td>{% if c.urgent %}<strong style="color:var(--rouge)">{{ c.heures }} h</strong>{% else %}{{ c.heures }} h{% endif %}
+                            <small class="pl-aide">{{ c.echeance|date:"d/m H:i" }} · {{ c.methode }}</small></td>
+                    </tr>
+                {% endfor %}
+                </tbody>
+            </table>
+        {% else %}
+            <div class="pl-vide">Pas assez de mesures de remplissage pour prévoir.</div>
+        {% endif %}
+    </section>
+</div>
+
+{{ graphique_incidents|json_script:"donnees-graphique" }}
+{% endblock %}
+
+{% block extra_scripts %}
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+<script src="{% static 'pilotage/previsions.js' %}"></script>
+{% endblock %}

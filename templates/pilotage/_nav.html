@@ -1,0 +1,8 @@
+{% load static %}
+<link rel="stylesheet" href="{% static 'pilotage/pilotage.css' %}">
+<nav class="pl-nav" aria-label="Pilotage municipal">
+    <a href="{% url 'pilotage:tableau_bord' %}"{% if active == 'tableau_bord' %} class="actif" aria-current="page"{% endif %}>Tableau de bord</a>
+    <a href="{% url 'pilotage:carte' %}"{% if active == 'carte' %} class="actif" aria-current="page"{% endif %}>Carte interactive</a>
+    <a href="{% url 'pilotage:priorites' %}"{% if active == 'priorites' %} class="actif" aria-current="page"{% endif %}>Priorités IA</a>
+    <a href="{% url 'pilotage:predictions' %}"{% if active == 'predictions' %} class="actif" aria-current="page"{% endif %}>Prédictions</a>
+</nav>
