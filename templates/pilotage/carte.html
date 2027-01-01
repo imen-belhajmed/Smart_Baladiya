@@ -1,0 +1,33 @@
+{% extends "base.html" %}
+{% load static %}
+{% block title %}Carte interactive{% endblock %}
+{% block content %}
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+{% include "pilotage/_nav.html" with active="carte" %}
+
+<h1 class="pl-titre">Carte interactive de la commune</h1>
+<p class="pl-sous-titre">Incidents, étals de marché, conteneurs et alertes sur une seule carte. Cochez ou décochez les calques pour ne garder que ce qui vous intéresse.</p>
+
+<div class="pl-carte-zone">
+    <aside class="pl-carte">
+        <h2>Calques</h2>
+        {% for c in calques %}
+        <label class="pl-calque">
+            <input type="checkbox" class="calque-case" value="{{ c.cle }}" data-nb="{{ c.nb }}" checked>
+            <span class="pl-pastille" data-couleur="{{ c.couleur }}"></span>
+            <span>{{ c.libelle }} <small>({{ c.nb }})</small></span>
+        </label>
+        {% endfor %}
+        <p class="pl-aide" style="margin-top:.8rem;"><strong id="total-affiche">0</strong> point(s) affiché(s) sur la carte.</p>
+        <p class="pl-aide" style="margin-top:.6rem;">Cliquez sur un point pour voir son état. Seuls les éléments qui ont une position GPS apparaissent sur la carte.</p>
+    </aside>
+    <div id="carte-globale" class="pl-carte-leaflet" role="img" aria-label="Carte des incidents, étals, conteneurs et alertes"></div>
+</div>
+
+{{ points|json_script:"donnees-points" }}
+{% endblock %}
+
+{% block extra_scripts %}
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script src="{% static 'pilotage/carte.js' %}"></script>
+{% endblock %}

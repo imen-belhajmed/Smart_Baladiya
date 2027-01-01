@@ -1,0 +1,66 @@
+{% extends "base.html" %}
+{% block title %}Tableau de bord{% endblock %}
+{% block content %}
+{% include "pilotage/_nav.html" with active="tableau_bord" %}
+
+<h1 class="pl-titre">Tableau de bord de la municipalité</h1>
+<p class="pl-sous-titre">Les chiffres clés de tous les services, calculés en direct à partir des données de chaque module.</p>
+
+{% if sections %}
+<div class="pl-grille">
+    {% for section in sections %}
+    <section class="pl-carte">
+        <h2>{{ section.titre }}{% if section.url %}<a href="{{ section.url }}">Ouvrir →</a>{% endif %}</h2>
+        {% for ind in section.items %}
+        <div class="pl-kpi{% if ind.alerte %} alerte{% endif %}">
+            <span>{{ ind.libelle }}{% if ind.aide %}<small class="pl-aide">{{ ind.aide }}</small>{% endif %}</span>
+            <strong>{{ ind.valeur }}</strong>
+        </div>
+        {% endfor %}
+    </section>
+    {% endfor %}
+</div>
+{% else %}
+<div class="pl-vide">Aucune donnée disponible pour le moment.</div>
+{% endif %}
+
+<div class="pl-grille">
+    <section class="pl-carte" style="grid-column: 1 / -1;">
+        <h2>Les 5 actions les plus urgentes<a href="{% url 'pilotage:priorites' %}">Voir toutes les priorités →</a></h2>
+        {% if resume_priorites %}
+        <div class="pl-tableau-conteneur" style="border:0;">
+            <table class="pl-tableau">
+                <thead><tr><th>Score</th><th>Action</th><th>Module</th><th>Équipe suggérée</th></tr></thead>
+                <tbody>
+                {% for i in resume_priorites %}
+                    <tr>
+                        <td><span class="pl-score {{ i.niveau }}">{{ i.score }}</span></td>
+                        <td>{% if i.url %}<a href="{{ i.url }}">{{ i.titre }}</a>{% else %}{{ i.titre }}{% endif %}</td>
+                        <td>{{ i.module_libelle }}</td>
+                        <td>{{ i.equipe }}</td>
+                    </tr>
+                {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        {% else %}
+        <p class="pl-sous-titre" style="margin:0;">Aucune action urgente : tout est à jour.</p>
+        {% endif %}
+    </section>
+</div>
+
+{% if repartition %}
+<section class="pl-carte">
+    <h2>Répartition de la charge entre les équipes</h2>
+    {% for ligne in repartition %}
+    <div class="pl-kpi">
+        <span>{{ ligne.equipe }}<small class="pl-aide">{{ ligne.nb }} action(s) dont {{ ligne.critiques }} critique(s)</small></span>
+        <div style="display:flex; align-items:center; gap:.6rem; min-width:160px;">
+            <div class="pl-barre" style="flex:1;"><span style="width:{{ ligne.part }}%;"></span></div>
+            <strong style="font-size:1rem;">{{ ligne.part }} %</strong>
+        </div>
+    </div>
+    {% endfor %}
+</section>
+{% endif %}
+{% endblock %}

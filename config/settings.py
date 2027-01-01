@@ -25,6 +25,7 @@ INSTALLED_APPS = [
     'Forum_Events', # Module 4 - Nour
     'actualites',# Module 5 - Ribel
     'agent_collect', # Module 6 - Mahmoud (Ressources & Collecte des Déchets)
+    'pilotage',  # Partie commune du groupe (carte, tableau de bord, priorités, prévisions)
 ]
 
 MIDDLEWARE = [

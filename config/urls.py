@@ -37,6 +37,7 @@ urlpatterns = [
     path('accounts/profile/delete/', delete_account, name='delete-account'),
     path('actualites/', include('actualites.urls')), # Module 5 - Ribel
     path('collecte/', include('agent_collect.urls')), # Module 6 - Mahmoud (Collecte)
+    path('pilotage/', include('pilotage.urls')), # Partie commune du groupe
 ]
 
 if settings.DEBUG:

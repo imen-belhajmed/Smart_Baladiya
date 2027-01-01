@@ -1,0 +1,46 @@
+/* Pilotage municipal : s'appuie sur les variables de style.css (--bleu, --nuit, ...) */
+.pl-nav { display:flex; flex-wrap:wrap; gap:.5rem; margin:0 0 1.5rem; }
+.pl-nav a { padding:.45rem .95rem; border:1px solid var(--bord); border-radius:999px; background:var(--blanc); color:var(--gris); text-decoration:none; font-weight:600; font-size:.92rem; }
+.pl-nav a:hover { color:var(--bleu); border-color:var(--bleu); }
+.pl-nav a.actif { background:var(--nuit); border-color:var(--nuit); color:#fff; }
+.pl-titre { margin-bottom:.3rem; }
+.pl-sous-titre { color:var(--gris); margin:0 0 1.25rem; max-width:62ch; }
+.pl-grille { display:grid; grid-template-columns:repeat(auto-fit,minmax(260px,1fr)); gap:1rem; margin-bottom:1.5rem; }
+.pl-carte { background:var(--blanc); border:1px solid var(--bord); border-radius:14px; padding:1.1rem 1.25rem; box-shadow:var(--surface-shadow); }
+.pl-carte h2 { font-size:1.05rem; margin:0 0 .75rem; display:flex; justify-content:space-between; align-items:center; gap:.5rem; }
+.pl-carte h2 a { font-size:.82rem; font-weight:600; }
+.pl-kpi { display:flex; justify-content:space-between; align-items:baseline; gap:1rem; padding:.45rem 0; border-top:1px solid var(--gris-bg); }
+.pl-kpi:first-of-type { border-top:0; }
+.pl-kpi span { color:var(--gris); font-size:.9rem; }
+.pl-kpi strong { font-size:1.35rem; letter-spacing:-.02em; }
+.pl-kpi.alerte strong { color:var(--rouge); }
+.pl-aide { display:block; color:var(--gris); font-size:.78rem; }
+.pl-tableau-conteneur { overflow-x:auto; background:var(--blanc); border:1px solid var(--bord); border-radius:14px; }
+.pl-tableau { width:100%; border-collapse:collapse; font-size:.92rem; }
+.pl-tableau th { text-align:left; background:var(--gris-bg); padding:.65rem .9rem; font-size:.78rem; text-transform:uppercase; letter-spacing:.04em; color:var(--gris); }
+.pl-tableau td { padding:.7rem .9rem; border-top:1px solid var(--gris-bg); vertical-align:top; }
+.pl-score { display:inline-block; min-width:2.6rem; text-align:center; padding:.2rem .5rem; border-radius:8px; font-weight:700; }
+.pl-score.critique { background:var(--rouge-bg); color:var(--rouge); }
+.pl-score.elevee { background:var(--orange-bg); color:var(--orange); }
+.pl-score.moyenne { background:var(--gris-bg); color:var(--bleu-fonce); }
+.pl-raisons { margin:.3rem 0 0; padding-left:1.1rem; color:var(--gris); font-size:.82rem; }
+.pl-barre { height:8px; background:var(--gris-bg); border-radius:999px; overflow:hidden; min-width:90px; }
+.pl-barre > span { display:block; height:100%; background:var(--bleu); border-radius:999px; }
+.pl-filtres { display:flex; flex-wrap:wrap; gap:.6rem; margin-bottom:1rem; }
+.pl-filtres a { padding:.3rem .8rem; border-radius:999px; border:1px solid var(--bord); background:var(--blanc); text-decoration:none; font-size:.85rem; color:var(--gris); }
+.pl-filtres a.actif { background:var(--bleu); border-color:var(--bleu); color:#fff; }
+.pl-note { background:var(--orange-bg); color:var(--orange); border-radius:10px; padding:.7rem 1rem; font-size:.88rem; margin-bottom:1rem; }
+.pl-note.ok { background:var(--vert-bg); color:var(--vert); }
+.pl-vide { background:var(--blanc); border:1px dashed var(--bord); border-radius:14px; padding:1.5rem; color:var(--gris); text-align:center; }
+.pl-carte-zone { display:grid; grid-template-columns:260px 1fr; gap:1rem; align-items:start; }
+.pl-carte-leaflet { height:620px; border-radius:14px; border:1px solid var(--bord); }
+.pl-calque { display:flex; align-items:center; gap:.55rem; padding:.45rem 0; cursor:pointer; }
+.pl-pastille { width:12px; height:12px; border-radius:50%; display:inline-block; }
+.pl-evolution-hausse { color:var(--rouge); font-weight:700; }
+.pl-evolution-baisse { color:var(--vert); font-weight:700; }
+.pl-evolution-stable { color:var(--gris); font-weight:700; }
+.pl-graphique { position:relative; height:300px; }
+.pl-regles { font-size:.85rem; color:var(--gris); }
+.pl-regles dt { font-weight:700; color:var(--texte); margin-top:.5rem; }
+.pl-regles dd { margin:0; }
+@media (max-width: 860px) { .pl-carte-zone { grid-template-columns:1fr; } .pl-carte-leaflet { height:460px; } }
